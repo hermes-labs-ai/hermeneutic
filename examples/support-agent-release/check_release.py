@@ -11,6 +11,10 @@ PASS, HOLD, ERROR = "PASS", "HOLD", "ERROR"
 EXIT_CODES = {PASS: 0, HOLD: 1, ERROR: 2}
 PINS = {"lintlang": "0.9.0", "hermeneutic": "0.1.15", "PyYAML": "6.0.3"}
 TIMEOUT_SECONDS = 15
+TOOL_ARGS = {
+    "lintlang": ("scan", "--format", "json", "--fail-on", "review", "--"),
+    "hermeneutic": ("gate",),
+}
 
 
 def package_versions():
@@ -23,11 +27,18 @@ def package_versions():
     return installed
 
 
-def run_tool(tool, args):
+def run_tool(tool, artifact):
     command = Path(sys.executable).parent / tool
+    artifact_arg = str(artifact)
+    if tool == "lintlang" and artifact_arg == "-":
+        artifact_arg = "./-"
+    if tool == "hermeneutic":
+        artifact_arg = f"--draft={artifact_arg}"
     try:
         return subprocess.run(
-            [str(command), *args],
+            [str(command), *TOOL_ARGS[tool], artifact_arg],
+            shell=False,
+            stdin=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
             capture_output=True,
@@ -39,10 +50,7 @@ def run_tool(tool, args):
 
 
 def scan_instructions(instructions):
-    result = run_tool(
-        "lintlang",
-        ["scan", "--format", "json", "--fail-on", "review", "--", str(instructions)],
-    )
+    result = run_tool("lintlang", instructions)
     try:
         reports = json.loads(result.stdout)
     except json.JSONDecodeError:
@@ -66,7 +74,7 @@ def review_draft(draft):
     if not draft.read_text(encoding="utf-8").strip():
         return ERROR, {"diagnostic": "Response draft is empty."}
 
-    result = run_tool("hermeneutic", ["gate", "--draft", str(draft)])
+    result = run_tool("hermeneutic", draft)
     lines = result.stdout.splitlines()
     heading = lines[0].split(maxsplit=1)[0] if lines and lines[0].strip() else ""
     expected = {("PASS", 0): PASS, ("RISK", 0): PASS, ("RISK", 1): HOLD}
@@ -81,6 +89,8 @@ def review_draft(draft):
 
 def check(checker, artifact):
     try:
+        if not artifact.is_file():
+            raise ValueError("Expected a regular input file.")
         status, evidence = checker(artifact)
     except (OSError, UnicodeError, ValueError) as exc:
         status, evidence = ERROR, {"diagnostic": str(exc)}
