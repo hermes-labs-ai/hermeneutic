@@ -187,6 +187,9 @@ The gate flags fixed surface patterns such as completion overclaiming, relayed
 authority, and unsupported certainty. It cannot establish whether a claim is
 true. Review the finding, add evidence, or revise the draft.
 
+Work through a [fictional support-agent release](examples/support-agent-release/)
+to run the stable draft gate alongside LintLang and capture a single JSON receipt.
+
 ## Structured draft reports
 
 The optional structured interface uses the same gate without parsing terminal
