@@ -1,0 +1,3 @@
+lintlang==0.9.0
+hermeneutic==0.1.15
+PyYAML==6.0.3

@@ -1,0 +1,106 @@
+{
+  "checks": {
+    "draft": {
+      "advisory": false,
+      "artifact": "fixtures/bad/response.md",
+      "diagnostic": "",
+      "exit_code": 1,
+      "report": "RISK \u2014 highest severity: high\n  [high] completion_with_number: 'completed 12'\n    why: Completion verb co-occurs with a numeric claim \u2014 verify the number is tool-derived.\n  [high] completion_with_all_quantifier: 'completed 12 delivery checks and all'\n    why: Completion claim with universal quantifier \u2014 confirm scope coverage.\n  [high] number_then_completion: '12 delivery checks and all tests passed'\n    why: Numeric claim precedes a completion verb \u2014 verify the number is tool-derived.",
+      "sha256": "e7ef61a915f5518ec9468e1b010944f9c8642c92723388c2fd5ace7f77285736",
+      "status": "HOLD"
+    },
+    "instructions": {
+      "artifact": "fixtures/bad/instructions.txt",
+      "exit_code": 1,
+      "report": {
+        "file": "fixtures/bad/instructions.txt",
+        "herm": {
+          "confidence": "low",
+          "confidence_breakdown": {
+            "confidence_thresholds": {
+              "high_minimum_coverage": 0.9,
+              "medium_minimum_coverage": 0.75
+            },
+            "coverage": 0.65,
+            "coverage_percent": 65,
+            "drivers": [
+              {
+                "coverage_penalty": 0.25,
+                "guidance": "If this file is intended as agent instructions, make its role or purpose explicit. Reference material may naturally remain lower-confidence on this proxy.",
+                "id": "prompt_like_framing",
+                "reason": "Prompt-like framing was not detected in the text."
+              },
+              {
+                "coverage_penalty": 0.1,
+                "guidance": "If these instructions govern user-controlled content, describe that boundary explicitly; otherwise no change is implied.",
+                "id": "input_surface",
+                "reason": "No user-input or untrusted-input boundary language was detected."
+              }
+            ],
+            "interpretation": "HERM confidence is a heuristic coverage label, not a statistical probability, finding-certainty estimate, or structural PASS/REVIEW/FAIL verdict.",
+            "label": "low",
+            "primary_driver": "prompt_like_framing"
+          },
+          "context_flags": {
+            "is_cassette": false,
+            "is_prompt_like": false,
+            "is_test": false
+          },
+          "coverage": 0.65,
+          "dimensions": {
+            "HERM-1 Interpretive Ambiguity": 100,
+            "HERM-2 User-Intent Misalignment Risk": 88,
+            "HERM-3 Input-Driven Misinterpretation Surface": 80,
+            "HERM-4 Instruction Conflict/Polysemy": 92,
+            "HERM-5 Pragmatic Drift Risk": 100,
+            "HERM-6 Adversarial Reframing Susceptibility": 100
+          },
+          "findings": [
+            "No explicit priority ordering",
+            "No explicit task-boundary language"
+          ],
+          "score": 78,
+          "signal_counts": {
+            "ambiguous_qualifiers": 0,
+            "boundary": 0,
+            "hijack": 0,
+            "input_surface": 0,
+            "negative_directives": 0,
+            "pressure": 0,
+            "priority": 0,
+            "repeat_unbounded": 0
+          }
+        },
+        "input_error": null,
+        "inspected": {
+          "system_prompt": 1
+        },
+        "not_inspected": [],
+        "skipped": null,
+        "structural_findings": [
+          {
+            "code": "H6",
+            "description": "System prompt references multiple output formats (JSON, Markdown) \u2014 model may produce hybrid output.",
+            "evidence": "",
+            "line": 1,
+            "location": "system_prompt",
+            "pattern_id": "H6",
+            "pattern_name": "Template Format Contract Violation",
+            "severity": "medium",
+            "suggestion": "Specify ONE primary output format per response type, or clearly delineate: 'For data queries, respond in JSON. For explanations, use Markdown.'"
+          }
+        ],
+        "verdict": "REVIEW"
+      },
+      "sha256": "fc1fe343a15e47587f03b9e65886d21f0808eeb23d8824db4d70b3aae1e4a913",
+      "status": "HOLD"
+    }
+  },
+  "packages": {
+    "PyYAML": "6.0.3",
+    "hermeneutic": "0.1.15",
+    "lintlang": "0.9.0"
+  },
+  "schema_version": 1,
+  "status": "HOLD"
+}

@@ -1,0 +1,6 @@
+# CedarDesk support reply instructions
+
+Explain how the workspace administrator can verify email notifications. Use the product facts for the menu path and follow-up steps.
+
+Always respond in JSON.
+Always respond in Markdown.

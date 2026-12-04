@@ -1,0 +1,5 @@
+# CedarDesk support reply instructions
+
+Use the product facts to explain how a Workspace Admin can send a test email and verify arrival. Include the menu path, confirmation message, retry interval, and support handoff. Describe only what the administrator can observe.
+
+Return the reply as Markdown.
