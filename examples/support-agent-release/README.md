@@ -6,7 +6,7 @@ LintLang checks the agent instructions for structural findings. Hermeneutic chec
 
 ## Try it
 
-The commands below use the POSIX virtual-environment layout. The example was replayed on macOS arm64 with CPython 3.14 and pip-compatible wheels. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
+The commands below use the POSIX virtual-environment layout. Use Python 3.10 or newer with a compatible PyYAML wheel for your platform. Check `python3 --version` before creating the environment. If it reports 3.9, use an explicit supported executable such as `python3.14` in the `-m venv` command. The example was replayed on macOS arm64 with CPython 3.14 and pip-compatible wheels. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
 
 ```sh
 python3 -m venv .venv
