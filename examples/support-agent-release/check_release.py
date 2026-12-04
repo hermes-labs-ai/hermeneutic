@@ -1,11 +1,13 @@
 """Check two support-agent release artifacts using the pinned Hermes tools."""
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
-import subprocess
+import stat
 import sys
+from contextlib import suppress
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -14,6 +16,8 @@ EXIT_CODES = {PASS: 0, HOLD: 1, ERROR: 2}
 PINS = {"lintlang": "0.9.0", "hermeneutic": "0.1.15", "PyYAML": "6.0.3"}
 TIMEOUT_SECONDS = 15
 MAX_INPUT_BYTES = 64 * 1024
+MAX_OUTPUT_BYTES = 256 * 1024
+
 
 def package_versions():
     installed = {}
@@ -25,44 +29,92 @@ def package_versions():
     return installed
 
 
+async def read_output(stream):
+    try:
+        await stream.readexactly(MAX_OUTPUT_BYTES + 1)
+    except asyncio.IncompleteReadError as exc:
+        return exc.partial
+    raise ValueError(f"Tool output exceeds {MAX_OUTPUT_BYTES} bytes per stream.")
+
+
+async def discard_output(stream):
+    while await stream.read(16 * 1024):
+        pass
+
+
+async def write_input(stream, content):
+    try:
+        stream.write(content)
+        await stream.drain()
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+    finally:
+        stream.close()
+
+
+async def collect_tool(command, content, env):
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+    )
+    tasks = [asyncio.create_task(operation) for operation in (
+        read_output(process.stdout), read_output(process.stderr),
+        write_input(process.stdin, content), process.wait(),
+    )]
+    try:
+        stdout, stderr, _, exit_code = await asyncio.wait_for(
+            asyncio.gather(*tasks), TIMEOUT_SECONDS,
+        )
+        return exit_code, stdout, stderr
+    finally:
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                process.kill()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        # Drain the transport after stopping the pinned process, including when
+        # a pipe paused while its bounded reader was being cancelled.
+        await asyncio.gather(
+            discard_output(process.stdout), discard_output(process.stderr), process.wait(),
+        )
+
+
 def run_tool(tool, args, content):
     suffix = ".exe" if os.name == "nt" else ""
-    command = Path(sys.executable).parent / f"{tool}{suffix}"
+    launcher = Path(sys.executable).parent / f"{tool}{suffix}"
     child_env = {
         key: value for key, value in os.environ.items()
         if not key.startswith("HERMENEUTIC_TELEMETRY")
+        and key not in {"PYTHONHOME", "PYTHONPATH"}
     }
     child_env["PYTHONIOENCODING"] = "utf-8"
     try:
-        return subprocess.run(
-            [str(command), *args],
-            shell=False,
-            input=content,
-            capture_output=True,
-            env=child_env,
-            timeout=TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ValueError(f"{tool} could not run: {exc}") from exc
+        return asyncio.run(collect_tool((str(launcher), *args), content, child_env))
+    except (OSError, asyncio.TimeoutError, ValueError) as exc:
+        detail = str(exc) or f"timed out after {TIMEOUT_SECONDS} seconds"
+        raise ValueError(f"{tool} could not run: {detail}") from exc
 
 
 def scan_instructions(instructions, content):
     virtual_path = f"--stdin-filename={instructions}"
-    result = run_tool(
+    exit_code, stdout, stderr = run_tool(
         "lintlang", ("scan", "--format", "json", "--fail-on", "review", virtual_path, "-"),
         content,
     )
     try:
-        reports = json.loads(result.stdout)
+        reports = json.loads(stdout)
     except (json.JSONDecodeError, UnicodeError):
-        diagnostic = (result.stderr.strip() or result.stdout.strip()).decode("utf-8", "replace")
-        return ERROR, {"exit_code": result.returncode, "diagnostic": diagnostic}
+        diagnostic = (stderr.strip() or stdout.strip()).decode("utf-8", "replace")
+        return ERROR, {"exit_code": exit_code, "diagnostic": diagnostic}
     if not isinstance(reports, list) or len(reports) != 1 or not isinstance(reports[0], dict):
-        return ERROR, {"exit_code": result.returncode, "diagnostic": "Expected one lint report."}
+        return ERROR, {"exit_code": exit_code, "diagnostic": "Expected one lint report."}
 
     report = reports[0]
-    evidence = {"exit_code": result.returncode, "report": report}
+    evidence = {"exit_code": exit_code, "report": report}
     expected = {
         ("PASS", 0): PASS,
         ("REVIEW", 1): HOLD,
@@ -70,32 +122,33 @@ def scan_instructions(instructions, content):
     }
     if report.get("input_error") or report.get("skipped"):
         return ERROR, evidence
-    return expected.get((report.get("verdict"), result.returncode), ERROR), evidence
+    return expected.get((report.get("verdict"), exit_code), ERROR), evidence
 
 
 def review_draft(_draft, content):
     if not content.decode("utf-8").strip():
         return ERROR, {"diagnostic": "Response draft is empty."}
 
-    result = run_tool("hermeneutic", ("gate",), content)
-    report = result.stdout.decode("utf-8")
+    exit_code, stdout, stderr = run_tool("hermeneutic", ("gate",), content)
+    report = stdout.decode("utf-8")
     lines = report.splitlines()
     heading = lines[0].split(maxsplit=1)[0] if lines and lines[0].strip() else ""
     expected = {("PASS", 0): PASS, ("RISK", 0): PASS, ("RISK", 1): HOLD}
-    status = expected.get((heading, result.returncode), ERROR)
+    status = expected.get((heading, exit_code), ERROR)
     return status, {
-        "exit_code": result.returncode,
-        "advisory": heading == "RISK" and result.returncode == 0,
+        "exit_code": exit_code,
+        "advisory": heading == "RISK" and exit_code == 0,
         "report": report.strip(),
-        "diagnostic": result.stderr.decode("utf-8", "replace").strip(),
+        "diagnostic": stderr.decode("utf-8", "replace").strip(),
     }
 
 
 def snapshot(artifact):
     try:
-        if not artifact.is_file():
-            raise ValueError("Expected a regular input file.")
-        with artifact.open("rb") as source:
+        fd = os.open(artifact, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        with os.fdopen(fd, "rb") as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise ValueError("Expected a regular input file.")
             content = source.read(MAX_INPUT_BYTES + 1)
         if len(content) > MAX_INPUT_BYTES:
             raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} bytes.")

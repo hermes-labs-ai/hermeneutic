@@ -1,5 +1,6 @@
 """Regression checks for the example's input snapshots and child process."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -52,6 +53,21 @@ class ReleaseCheckTests(unittest.TestCase):
         report = json.loads(outcome.stdout)
         self.assertEqual([item["status"] for item in report["checks"].values()],
                          [release.HOLD, release.HOLD])
+
+    def test_tool_output_limits_apply_to_both_streams(self):
+        for destination in ("stdout", "stderr"):
+            with self.subTest(destination=destination):
+                command = (
+                    sys.executable, "-c",
+                    f"import sys; sys.{destination}.buffer.write(b'x' * 300_000)",
+                )
+                with self.assertRaisesRegex(ValueError, "output exceeds"):
+                    asyncio.run(release.collect_tool(command, b"", os.environ))
+
+    def test_tool_timeout_stops_the_child(self):
+        command = (sys.executable, "-c", "import time; time.sleep(30)")
+        with patch.object(release, "TIMEOUT_SECONDS", 0.2), self.assertRaises(asyncio.TimeoutError):
+            asyncio.run(release.collect_tool(command, b"", os.environ))
 
     def test_missing_arguments_emit_error_receipt(self):
         outcome = subprocess.run([sys.executable, "check_release.py"], cwd=EXAMPLE,

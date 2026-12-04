@@ -20,7 +20,7 @@ python3 -m venv .venv
 .venv/bin/python check_release.py fixtures/bad/instructions.txt fixtures/bad/response.md
 ```
 
-To check a candidate from your own repo, pass the agent instruction file and a nonempty UTF-8 English draft to the same command. The runner reads each input once before starting either tool and limits each input to 64 KiB. The [JSON receipt](example-hold.json) includes the SHA-256 of the bytes reviewed for each artifact. Compare those hashes with the intended release inputs before relying on the receipt. Hermeneutic telemetry is disabled in the child process. Keep receipts for real drafts in the same access scope as the drafts because diagnostics may quote their text.
+To check a candidate from your own repo, pass the agent instruction file and a nonempty UTF-8 English draft to the same command. The runner reads each input once before starting either tool and limits each input to 64 KiB. Each tool has a 15-second deadline and a 256 KiB limit on each output stream. Timeouts and oversize output produce an error receipt. The [JSON receipt](example-hold.json) includes the SHA-256 of the bytes reviewed for each artifact. Compare those hashes with the intended release inputs before relying on the receipt. Hermeneutic telemetry is disabled in the child process. Keep receipts for real drafts in the same access scope as the drafts because diagnostics may quote their text.
 
 | Exit | Status | Meaning |
 | --- | --- | --- |
