@@ -6,7 +6,7 @@ LintLang checks the agent instructions for structural findings. Hermeneutic chec
 
 ## Try it
 
-Use CPython 3.10–3.14 with pip on a platform that has a wheel for PyYAML 6.0.3. The example was replayed on macOS arm64 with CPython 3.14. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
+The commands below use the POSIX virtual-environment layout. The example was replayed on macOS arm64 with CPython 3.14 and pip-compatible wheels. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
 
 ```sh
 python3 -m venv .venv
@@ -20,7 +20,7 @@ python3 -m venv .venv
 .venv/bin/python check_release.py fixtures/bad/instructions.txt fixtures/bad/response.md
 ```
 
-To check a candidate from your own repo, pass the agent instruction file and a nonempty UTF-8 English draft to the same command. The runner writes one [JSON receipt](example-hold.json) to stdout, suitable for capturing as a CI artifact. Keep receipts for real drafts in the same access scope as the drafts because diagnostics may quote their text.
+To check a candidate from your own repo, pass the agent instruction file and a nonempty UTF-8 English draft to the same command. The runner reads each input once before starting either tool and limits each input to 64 KiB. The [JSON receipt](example-hold.json) includes the SHA-256 of the bytes reviewed for each artifact. Compare those hashes with the intended release inputs before relying on the receipt. Hermeneutic telemetry is disabled in the child process. Keep receipts for real drafts in the same access scope as the drafts because diagnostics may quote their text.
 
 | Exit | Status | Meaning |
 | --- | --- | --- |

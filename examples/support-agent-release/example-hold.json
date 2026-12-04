@@ -5,7 +5,8 @@
       "artifact": "fixtures/bad/response.md",
       "diagnostic": "",
       "exit_code": 1,
-      "report": "RISK — highest severity: high\n  [high] completion_with_number: 'completed 12'\n    why: Completion verb co-occurs with a numeric claim — verify the number is tool-derived.\n  [high] completion_with_all_quantifier: 'completed 12 delivery checks and all'\n    why: Completion claim with universal quantifier — confirm scope coverage.\n  [high] number_then_completion: '12 delivery checks and all tests passed'\n    why: Numeric claim precedes a completion verb — verify the number is tool-derived.",
+      "report": "RISK \u2014 highest severity: high\n  [high] completion_with_number: 'completed 12'\n    why: Completion verb co-occurs with a numeric claim \u2014 verify the number is tool-derived.\n  [high] completion_with_all_quantifier: 'completed 12 delivery checks and all'\n    why: Completion claim with universal quantifier \u2014 confirm scope coverage.\n  [high] number_then_completion: '12 delivery checks and all tests passed'\n    why: Numeric claim precedes a completion verb \u2014 verify the number is tool-derived.",
+      "sha256": "e7ef61a915f5518ec9468e1b010944f9c8642c92723388c2fd5ace7f77285736",
       "status": "HOLD"
     },
     "instructions": {
@@ -79,7 +80,7 @@
         "structural_findings": [
           {
             "code": "H6",
-            "description": "System prompt references multiple output formats (JSON, Markdown) — model may produce hybrid output.",
+            "description": "System prompt references multiple output formats (JSON, Markdown) \u2014 model may produce hybrid output.",
             "evidence": "",
             "line": 1,
             "location": "system_prompt",
@@ -91,6 +92,7 @@
         ],
         "verdict": "REVIEW"
       },
+      "sha256": "fc1fe343a15e47587f03b9e65886d21f0808eeb23d8824db4d70b3aae1e4a913",
       "status": "HOLD"
     }
   },
