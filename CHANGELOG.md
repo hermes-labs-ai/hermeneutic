@@ -33,6 +33,13 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- A reusable GitHub workflow runs the support-agent release example on pull
+  requests in other repositories. It uses the existing runner at a pinned
+  commit and hash-locked LintLang 0.9.0 and Hermeneutic 0.1.15 wheels, and keeps
+  tool diagnostics out of logs unless the caller uploads the receipt.
+
 ## [0.1.16a1] — Candidate, unreleased
 
 ### Experimental language fixes

@@ -1,0 +1,323 @@
+name: Support-agent release check
+
+# Reusable workflow for pull requests in other repositories. It checks one
+# agent instruction file with LintLang and one English response draft with
+# Hermeneutic, using the runner from examples/support-agent-release at a pinned
+# commit and hash-locked published wheels. It needs no secrets and only reads
+# the calling repository. Logs and the job summary omit tool diagnostics,
+# which can quote the draft; the full receipt is uploaded only on request.
+
+on:
+  workflow_call:
+    inputs:
+      instructions:
+        description: Repository-relative path to the agent instruction file, such as AGENTS.md.
+        required: true
+        type: string
+      draft:
+        description: Repository-relative path to a nonempty UTF-8 English response draft.
+        required: true
+        type: string
+      fail-on-hold:
+        description: Fail the job when the result is HOLD. An ERROR result always fails the job.
+        required: false
+        type: boolean
+        default: true
+      upload-receipt:
+        description: Upload the full JSON receipt, which can quote the draft, as a 7-day workflow artifact.
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      status:
+        description: PASS, HOLD, or ERROR.
+        value: ${{ jobs.check.outputs.status }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Support-agent release check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.check.outputs.status || 'ERROR' }}
+    steps:
+      - name: Check out the calling repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: caller
+          persist-credentials: false
+
+      - name: Check out the pinned release-check runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hermes-labs-ai/hermeneutic
+          ref: e169bd943bc2c03590881455598bf2496eaf6a96
+          path: hermeneutic-release-check
+          sparse-checkout: examples/support-agent-release
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install hash-locked tools
+        run: |
+          echo "24de776804f44b348f30e7db0e25807faea827a5e2f173453312958316f31e04  hermeneutic-release-check/examples/support-agent-release/check_release.py" \
+            | sha256sum --check --strict
+          python -I -m venv "$RUNNER_TEMP/release-check-venv"
+          cat > "$RUNNER_TEMP/release-check-requirements.txt" <<'EOF'
+          lintlang==0.9.0 --hash=sha256:588cf1129e914a9bdf47a1abb162a29847c5a670c78a0e59ab0fa4806a13037d
+          hermeneutic==0.1.15 --hash=sha256:3b75d6963597232ed2e04a86df1e51ff6e5db7e71133059b5267153f1db95625
+          PyYAML==6.0.3 --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
+          EOF
+          "$RUNNER_TEMP/release-check-venv/bin/python" -I -m pip install --isolated --disable-pip-version-check \
+            --no-input --no-deps --only-binary=:all: --require-hashes \
+            -r "$RUNNER_TEMP/release-check-requirements.txt"
+          "$RUNNER_TEMP/release-check-venv/bin/python" -I -m pip check --isolated --disable-pip-version-check
+
+      - name: Run the release check
+        id: check
+        shell: python -I {0}
+        env:
+          RELEASE_CHECK_INSTRUCTIONS: ${{ inputs.instructions }}
+          RELEASE_CHECK_DRAFT: ${{ inputs.draft }}
+          RELEASE_CHECK_FAIL_ON_HOLD: ${{ inputs.fail-on-hold }}
+          RELEASE_CHECK_UPLOAD: ${{ inputs.upload-receipt }}
+          RELEASE_CHECK_ROOT: ${{ github.workspace }}/caller
+          RELEASE_CHECK_RUNNER: ${{ github.workspace }}/hermeneutic-release-check/examples/support-agent-release/check_release.py
+          RELEASE_CHECK_PYTHON: ${{ runner.temp }}/release-check-venv/bin/python
+          RELEASE_CHECK_OUTPUT: ${{ runner.temp }}/support-agent-release-receipt
+        run: |
+          """Validate caller paths, run the pinned runner, and report without quoting inputs."""
+          import hashlib
+          import html
+          import json
+          import os
+          import re
+          import stat
+          import subprocess
+          import sys
+          import unicodedata
+          from pathlib import Path
+
+          EXIT_CODES = {"PASS": 0, "HOLD": 1, "ERROR": 2}
+          SEVERITIES = {"critical", "high", "medium", "low", "info"}
+          HEX64 = re.compile(r"[0-9a-f]{64}")
+          LINT_CODE = re.compile(r"[A-Z][A-Z0-9.]{0,15}")
+          DRAFT_FINDING = re.compile(r"^\s+\[(low|med|medium|high)\] ([a-z][a-z0-9_]{0,63}):", re.MULTILINE)
+          VERSION = re.compile(r"[A-Za-z0-9.+!-]{1,32}")
+          WITHHELD = "Tool diagnostics are withheld because they can quote the input."
+
+
+          def plain(value, limit=300):
+              return "".join(ch if ch.isprintable() else "?" for ch in str(value))[:limit]
+
+
+          def checked_path(label, raw, root):
+              if not raw or len(raw) > 1024:
+                  raise ValueError(f"{label} must be a repository-relative path of 1 to 1024 characters.")
+              if "\\" in raw or any(unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Zl", "Zp"} for ch in raw):
+                  raise ValueError(f"{label} contains a control, format, or backslash character.")
+              parts = raw.split("/")
+              if raw.startswith("-") or any(part in {"", ".", ".."} for part in parts):
+                  raise ValueError(
+                      f"{label} must be a normalized repository-relative path with no leading '/' or '-' "
+                      "and no empty, '.', or '..' segments."
+                  )
+              shown = json.dumps(raw)
+              current = root
+              for part in parts:
+                  current = current / part
+                  try:
+                      mode = os.lstat(current).st_mode
+                  except OSError:
+                      raise ValueError(f"{label} {shown} was not found in the checked-out repository.") from None
+                  if stat.S_ISLNK(mode):
+                      raise ValueError(f"{label} {shown} passes through a symbolic link, which is not followed.")
+              if not stat.S_ISREG(mode):
+                  raise ValueError(f"{label} {shown} is not a regular file.")
+              return raw
+
+
+          def lint_findings(entry):
+              report = entry.get("report")
+              if not isinstance(report, dict):
+                  return "", []
+              verdict = report.get("verdict") if report.get("verdict") in {"PASS", "REVIEW", "FAIL"} else ""
+              findings = []
+              for finding in report.get("structural_findings") or []:
+                  if not isinstance(finding, dict):
+                      continue
+                  code = str(finding.get("code", ""))
+                  severity = str(finding.get("severity", ""))
+                  if not LINT_CODE.fullmatch(code) or severity not in SEVERITIES:
+                      continue
+                  line = finding.get("line")
+                  where = f" line {line}" if isinstance(line, int) and not isinstance(line, bool) else ""
+                  findings.append(f"{code} {severity}{where}")
+              return f"LintLang {verdict}" if verdict else "LintLang", findings
+
+
+          def draft_findings(entry):
+              report = entry.get("report")
+              if not isinstance(report, str):
+                  return "Hermeneutic", []
+              heading = report.split(maxsplit=1)[0] if report.strip() else ""
+              label = f"Hermeneutic {heading}" if heading in {"PASS", "RISK"} else "Hermeneutic"
+              if entry.get("advisory") is True:
+                  label += " (advisory)"
+              return label, [f"{pattern} {severity}" for severity, pattern in DRAFT_FINDING.findall(report)]
+
+
+          def describe(receipt):
+              rows = []
+              notes = []
+              packages = receipt.get("packages")
+              if isinstance(packages, dict):
+                  shown = ", ".join(
+                      f"{name} {version if isinstance(version, str) and VERSION.fullmatch(version) else 'missing'}"
+                      for name, version in sorted(packages.items(), key=lambda item: str(item[0]).lower())
+                      if name in {"lintlang", "hermeneutic", "PyYAML"}
+                  )
+                  notes.append(f"Packages: {shown}")
+              checks = receipt.get("checks")
+              if not isinstance(checks, dict):
+                  diagnostic = receipt.get("diagnostic")
+                  notes.append(f"Runner: {plain(diagnostic)}" if diagnostic else "Runner: no checks were recorded.")
+                  return rows, notes
+              for name, title, summarize in (
+                  ("instructions", "Instructions", lint_findings),
+                  ("draft", "Draft", draft_findings),
+              ):
+                  entry = checks.get(name)
+                  entry = entry if isinstance(entry, dict) else {}
+                  status = entry.get("status") if entry.get("status") in EXIT_CODES else "ERROR"
+                  digest = entry.get("sha256") if HEX64.fullmatch(str(entry.get("sha256", ""))) else ""
+                  tool, findings = summarize(entry)
+                  if status == "ERROR":
+                      if "exit_code" in entry:
+                          findings.append(WITHHELD)
+                      elif entry.get("diagnostic"):
+                          findings.append(plain(entry["diagnostic"]))
+                  rows.append((title, status, tool, digest, findings))
+              return rows, notes
+
+
+          def run():
+              environ = os.environ
+              root = Path(environ["RELEASE_CHECK_ROOT"])
+              output_dir = Path(environ["RELEASE_CHECK_OUTPUT"])
+              fail_on_hold = environ.get("RELEASE_CHECK_FAIL_ON_HOLD", "true") != "false"
+              upload = environ.get("RELEASE_CHECK_UPLOAD") == "true"
+              paths = {}
+              try:
+                  for label, key in (("instructions", "RELEASE_CHECK_INSTRUCTIONS"), ("draft", "RELEASE_CHECK_DRAFT")):
+                      paths[label] = checked_path(label, environ.get(key, ""), root)
+              except ValueError as exc:
+                  return "ERROR", paths, [], [f"Input error: {exc}"], fail_on_hold, upload, False
+              child_env = {
+                  "PATH": environ.get("PATH", "/usr/bin:/bin"),
+                  "HOME": environ.get("HOME", "/tmp"),
+                  "LANG": "C.UTF-8",
+                  "LC_ALL": "C.UTF-8",
+              }
+              command = [
+                  environ["RELEASE_CHECK_PYTHON"], "-I", environ["RELEASE_CHECK_RUNNER"],
+                  "--", paths["instructions"], paths["draft"],
+              ]
+              try:
+                  completed = subprocess.run(
+                      command, cwd=root, env=child_env, stdin=subprocess.DEVNULL,
+                      capture_output=True, timeout=120, check=False,
+                  )
+              except (OSError, subprocess.TimeoutExpired) as exc:
+                  return "ERROR", paths, [], [f"Runner could not run: {type(exc).__name__}."], fail_on_hold, upload, False
+              output_dir.mkdir(parents=True, exist_ok=True)
+              (output_dir / "receipt.json").write_bytes(completed.stdout)
+              if completed.stderr:
+                  (output_dir / "runner-stderr.txt").write_bytes(completed.stderr)
+              try:
+                  receipt = json.loads(completed.stdout)
+              except ValueError:
+                  receipt = None
+              status = receipt.get("status") if isinstance(receipt, dict) else None
+              if status not in EXIT_CODES or EXIT_CODES[status] != completed.returncode:
+                  note = f"The runner exited {completed.returncode} without a consistent receipt."
+                  return "ERROR", paths, [], [note], fail_on_hold, upload, True
+              rows, notes = describe(receipt)
+              return status, paths, rows, notes, fail_on_hold, upload, True
+
+
+          def code(text):
+              return "<code>" + html.escape(text).replace("|", "&#124;") + "</code>"
+
+
+          def main():
+              status, paths, rows, notes, fail_on_hold, upload, has_receipt = run()
+              receipt_key = "\0".join((paths.get("instructions", ""), paths.get("draft", ""))).encode()
+              receipt_name = (
+                  "support-agent-release-receipt-"
+                  f"{hashlib.sha256(receipt_key).hexdigest()[:12]}-{os.urandom(4).hex()}"
+              )
+              if not has_receipt:
+                  privacy = "The runner did not write a receipt."
+              elif upload:
+                  privacy = f"The next step uploads the full receipt as the 7-day artifact {receipt_name}."
+              else:
+                  privacy = (
+                      "The full receipt was not printed or uploaded because it can quote the draft. "
+                      "Set upload-receipt: true to keep it as a 7-day artifact."
+                  )
+              print(f"Support-agent release check: {status}")
+              for note in notes:
+                  print(f"  {note}")
+              for title, row_status, tool, digest, findings in rows:
+                  label = paths.get(title.lower(), "")
+                  print(f"  {title}: {row_status} ({tool}) path={json.dumps(label)} sha256={digest or 'not recorded'}")
+                  for finding in findings:
+                      print(f"    {finding}")
+              print(f"  {privacy}")
+
+              summary = [f"### Support-agent release check: {status}", ""]
+              if rows:
+                  summary += ["| Check | Status | Tool | Input | SHA-256 | Findings |", "| --- | --- | --- | --- | --- | --- |"]
+                  for title, row_status, tool, digest, findings in rows:
+                      cells = [
+                          title, row_status, html.escape(tool), code(paths.get(title.lower(), "")),
+                          code(digest[:12]) if digest else "not recorded",
+                          "<br>".join(html.escape(item).replace("|", "&#124;") for item in findings) or "none",
+                      ]
+                      summary.append("| " + " | ".join(cells) + " |")
+                  summary.append("")
+              summary += [html.escape(note) for note in notes] + ["", html.escape(privacy), ""]
+              if environ_path := os.environ.get("GITHUB_STEP_SUMMARY"):
+                  with open(environ_path, "a", encoding="utf-8") as handle:
+                      handle.write("\n".join(summary) + "\n")
+              if environ_path := os.environ.get("GITHUB_OUTPUT"):
+                  with open(environ_path, "a", encoding="utf-8") as handle:
+                      handle.write(f"status={status}\nreceipt-name={receipt_name}\n")
+
+              failed = status == "ERROR" or (status == "HOLD" and fail_on_hold)
+              if failed:
+                  print(f"::error title=Support-agent release check::The check returned {status}. See the job summary.")
+              elif status == "HOLD":
+                  print("::warning title=Support-agent release check::The check returned HOLD. See the job summary.")
+              return 1 if failed else 0
+
+
+          sys.exit(main())
+
+      - name: Upload the full receipt
+        if: ${{ !cancelled() && inputs.upload-receipt && steps.check.outputs.receipt-name != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.check.outputs.receipt-name }}
+          path: ${{ runner.temp }}/support-agent-release-receipt/
+          retention-days: 7
+          if-no-files-found: ignore

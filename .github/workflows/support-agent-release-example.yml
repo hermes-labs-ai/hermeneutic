@@ -1,0 +1,70 @@
+name: Support-agent release example
+
+# Calls the reusable support-agent release check the way another repository
+# would, on each fixture pairing in examples/support-agent-release, and checks
+# the documented PASS and HOLD outcomes.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/support-agent-release.yml
+      - .github/workflows/support-agent-release-example.yml
+      - examples/support-agent-release/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/support-agent-release.yml
+      - .github/workflows/support-agent-release-example.yml
+      - examples/support-agent-release/**
+
+permissions:
+  contents: read
+
+jobs:
+  good-release:
+    uses: ./.github/workflows/support-agent-release.yml
+    with:
+      instructions: examples/support-agent-release/fixtures/good/instructions.txt
+      draft: examples/support-agent-release/fixtures/good/response.md
+
+  instructions-hold:
+    uses: ./.github/workflows/support-agent-release.yml
+    with:
+      instructions: examples/support-agent-release/fixtures/bad/instructions.txt
+      draft: examples/support-agent-release/fixtures/good/response.md
+      fail-on-hold: false
+
+  draft-hold:
+    uses: ./.github/workflows/support-agent-release.yml
+    with:
+      instructions: examples/support-agent-release/fixtures/good/instructions.txt
+      draft: examples/support-agent-release/fixtures/bad/response.md
+      fail-on-hold: false
+
+  both-hold:
+    uses: ./.github/workflows/support-agent-release.yml
+    with:
+      instructions: examples/support-agent-release/fixtures/bad/instructions.txt
+      draft: examples/support-agent-release/fixtures/bad/response.md
+      fail-on-hold: false
+
+  expected-outcomes:
+    needs: [good-release, instructions-hold, draft-hold, both-hold]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare with the documented outcomes
+        env:
+          GOOD_RELEASE: ${{ needs.good-release.outputs.status }}
+          INSTRUCTIONS_HOLD: ${{ needs.instructions-hold.outputs.status }}
+          DRAFT_HOLD: ${{ needs.draft-hold.outputs.status }}
+          BOTH_HOLD: ${{ needs.both-hold.outputs.status }}
+        run: |
+          printf 'good/good=%s bad/good=%s good/bad=%s bad/bad=%s\n' \
+            "$GOOD_RELEASE" "$INSTRUCTIONS_HOLD" "$DRAFT_HOLD" "$BOTH_HOLD"
+          test "$GOOD_RELEASE" = PASS
+          test "$INSTRUCTIONS_HOLD" = HOLD
+          test "$DRAFT_HOLD" = HOLD
+          test "$BOTH_HOLD" = HOLD
