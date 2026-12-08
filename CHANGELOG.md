@@ -40,6 +40,12 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
   commit and hash-locked LintLang 0.9.0 and Hermeneutic 0.1.15 wheels, and keeps
   tool diagnostics out of logs unless the caller uploads the receipt.
 
+### Fixed
+
+- `hermeneutic bucket` reports a missing or unreadable triples file, invalid
+  UTF-8, invalid JSON, or a line that is not a JSON object as one `ERROR:` line
+  with exit status 2, as `hermeneutic inspect` does, in place of a traceback.
+
 ## [0.1.16a1] — Candidate, unreleased
 
 ### Experimental language fixes
