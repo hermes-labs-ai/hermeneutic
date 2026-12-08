@@ -189,6 +189,8 @@ true. Review the finding, add evidence, or revise the draft.
 
 Work through a [fictional support-agent release](examples/support-agent-release/)
 to run the stable draft gate alongside LintLang and capture a single JSON receipt.
+A [reusable GitHub workflow](examples/support-agent-release/#run-it-on-pull-requests)
+runs the same check on pull requests in your repository.
 
 ## Structured draft reports
 
