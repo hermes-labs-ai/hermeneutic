@@ -44,7 +44,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      status: ${{ steps.check.outputs.status }}
+      status: ${{ steps.check.outputs.status || 'ERROR' }}
     steps:
       - name: Check out the calling repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,7 +110,7 @@ jobs:
           SEVERITIES = {"critical", "high", "medium", "low", "info"}
           HEX64 = re.compile(r"[0-9a-f]{64}")
           LINT_CODE = re.compile(r"[A-Z][A-Z0-9.]{0,15}")
-          DRAFT_FINDING = re.compile(r"^\s+\[(low|medium|high)\] ([a-z][a-z0-9_]{0,63}):", re.MULTILINE)
+          DRAFT_FINDING = re.compile(r"^\s+\[(low|med|medium|high)\] ([a-z][a-z0-9_]{0,63}):", re.MULTILINE)
           VERSION = re.compile(r"[A-Za-z0-9.+!-]{1,32}")
           WITHHELD = "Tool diagnostics are withheld because they can quote the input."
 
@@ -261,11 +261,14 @@ jobs:
           def main():
               status, paths, rows, notes, fail_on_hold, upload, has_receipt = run()
               receipt_key = "\0".join((paths.get("instructions", ""), paths.get("draft", ""))).encode()
-              receipt_name = "support-agent-release-receipt-" + hashlib.sha256(receipt_key).hexdigest()[:12]
+              receipt_name = (
+                  "support-agent-release-receipt-"
+                  f"{hashlib.sha256(receipt_key).hexdigest()[:12]}-{os.urandom(4).hex()}"
+              )
               if not has_receipt:
                   privacy = "The runner did not write a receipt."
               elif upload:
-                  privacy = f"The full receipt is uploaded as the 7-day artifact {receipt_name}."
+                  privacy = f"The next step uploads the full receipt as the 7-day artifact {receipt_name}."
               else:
                   privacy = (
                       "The full receipt was not printed or uploaded because it can quote the draft. "

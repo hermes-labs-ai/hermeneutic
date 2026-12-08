@@ -74,7 +74,7 @@ The `status` output is `PASS`, `HOLD`, or `ERROR`, with the exit meanings above.
 
 Each path must be normalized and relative to the repository root. The workflow reports ERROR before either tool runs for an absolute path, an empty, `.` or `..` segment, a leading `-`, a backslash or control character, a symbolic link, or anything other than a regular file.
 
-The log and job summary show each check's status, the SHA-256 of the reviewed bytes, and finding codes such as `H6 medium` or `completion_with_number high`. They omit tool diagnostics because those can quote the draft. With `upload-receipt: true`, anyone who can read the repository's workflow runs can download the full receipt, so leave it off for drafts that should stay private.
+The log and job summary show each check's status, the input path from your workflow file, the SHA-256 of the reviewed bytes, and finding codes such as `H6 medium` or `completion_with_number high`. They omit tool diagnostics because those can quote the draft. With `upload-receipt: true`, anyone who can read the repository's workflow runs can download the full receipt, so leave it off for drafts that should stay private.
 
 This repository calls the workflow on all four fixture pairings in [`support-agent-release-example.yml`](../../.github/workflows/support-agent-release-example.yml) and compares the results with the table above.
 

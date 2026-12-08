@@ -15,13 +15,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-WORKFLOWS = Path(__file__).parents[1] / ".github" / "workflows"
+REPO_ROOT = Path(__file__).parents[1]
+WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 REUSABLE = WORKFLOWS / "support-agent-release.yml"
 EXAMPLE = WORKFLOWS / "support-agent-release-example.yml"
 SECRET_PHRASE = "completed 12 delivery checks"
 
+# The source distribution omits .github entirely. A repository checkout that
+# lost only the workflow file still runs, and fails, these tests.
 pytestmark = pytest.mark.skipif(
-    not REUSABLE.exists(), reason="repository workflow contract is not part of the source distribution"
+    not (REPO_ROOT / ".github").is_dir(), reason="repository workflow contract is not part of the source distribution"
 )
 
 
@@ -59,6 +62,8 @@ def test_reusable_workflow_is_call_only_pinned_and_read_only():
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["check"]
     assert job["permissions"] == {"contents": "read"}
+    # A setup failure before the check step still reports a documented status.
+    assert job["outputs"]["status"] == "${{ steps.check.outputs.status || 'ERROR' }}"
 
     refs = _action_refs(workflow)
     assert refs and all(re.fullmatch(r"[^@\s]+@[0-9a-f]{40}", ref) for ref in refs)
@@ -86,7 +91,7 @@ def test_example_caller_is_read_only_and_checks_each_documented_outcome():
     assert pairs == {("good", "good"), ("bad", "good"), ("good", "bad"), ("bad", "bad")}
     for job in calls.values():
         for key in ("instructions", "draft"):
-            assert (Path(__file__).parents[1] / job["with"][key]).is_file()
+            assert (REPO_ROOT / job["with"][key]).is_file()
 
 
 def _stand_in_runner(tmp_path: Path, stdout: str, exit_code: int) -> Path:
@@ -107,7 +112,11 @@ def _receipt(status: str, instructions: str = "PASS", draft: str = "PASS") -> st
         "PASS": "PASS",
         "HOLD": f"RISK \u2014 highest severity: high\n  [high] completion_with_number: '{SECRET_PHRASE}'\n"
         "    why: Completion verb co-occurs with a numeric claim.",
+        # Hermeneutic 0.1.15 spells medium severity as "med".
+        "MED": f"RISK \u2014 highest severity: med\n  [med] unhedged_certainty: '{SECRET_PHRASE}'\n"
+        "    why: Unhedged certainty.",
     }[draft]
+    draft_status = "HOLD" if draft == "MED" else draft
     lint_report = {
         "verdict": "PASS" if instructions == "PASS" else "REVIEW",
         "structural_findings": [] if instructions == "PASS" else [
@@ -121,7 +130,7 @@ def _receipt(status: str, instructions: str = "PASS", draft: str = "PASS") -> st
         "checks": {
             "instructions": {"artifact": "AGENTS.md", "sha256": "a" * 64, "status": instructions,
                              "exit_code": 0 if instructions == "PASS" else 1, "report": lint_report},
-            "draft": {"artifact": "draft.md", "sha256": "b" * 64, "status": draft, "advisory": False,
+            "draft": {"artifact": "draft.md", "sha256": "b" * 64, "status": draft_status, "advisory": False,
                       "exit_code": 0 if draft == "PASS" else 1, "report": draft_report, "diagnostic": ""},
         },
     })
@@ -168,12 +177,32 @@ def test_pass_runs_runner_with_separated_relative_paths(tmp_path, caller):
     completed, outputs, summary = _run_step(tmp_path, caller, runner)
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert outputs["status"] == "PASS"
-    assert re.fullmatch(r"support-agent-release-receipt-[0-9a-f]{12}", outputs["receipt-name"])
+    assert re.fullmatch(r"support-agent-release-receipt-[0-9a-f]{12}-[0-9a-f]{8}", outputs["receipt-name"])
     cwd, argv = json.loads((tmp_path / "runner-calls.json").read_text())
     assert Path(cwd).resolve() == caller.resolve()
     assert argv == ["--", "AGENTS.md", "support/draft one.md"]
     assert "### Support-agent release check: PASS" in summary
     assert (tmp_path / "receipt" / "receipt.json").read_text() == _receipt("PASS")
+
+
+def test_each_invocation_names_its_receipt_uniquely(tmp_path, caller):
+    runner = _stand_in_runner(tmp_path, _receipt("PASS"), 0)
+    first, first_outputs, _ = _run_step(tmp_path, caller, runner, upload="true")
+    _, second_outputs, _ = _run_step(tmp_path, caller, runner, upload="true")
+    assert first_outputs["receipt-name"] != second_outputs["receipt-name"]
+    assert first_outputs["receipt-name"][:42] == second_outputs["receipt-name"][:42]
+    assert f"The next step uploads the full receipt as the 7-day artifact {first_outputs['receipt-name']}." in (
+        first.stdout
+    )
+
+
+def test_medium_draft_findings_are_listed(tmp_path, caller):
+    runner = _stand_in_runner(tmp_path, _receipt("HOLD", draft="MED"), 1)
+    completed, outputs, summary = _run_step(tmp_path, caller, runner)
+    assert outputs["status"] == "HOLD"
+    assert "unhedged_certainty med" in completed.stdout
+    assert "unhedged_certainty med" in summary
+    assert SECRET_PHRASE not in completed.stdout + summary
 
 
 @pytest.mark.parametrize(("fail_on_hold", "exit_code"), [("true", 1), ("false", 0)])
@@ -189,13 +218,21 @@ def test_hold_reports_codes_without_quoting_inputs(tmp_path, caller, fail_on_hol
     assert "upload-receipt: true" in completed.stdout
 
 
+def _symlink(link: Path, target: Path, **options) -> None:
+    try:
+        link.symlink_to(target, **options)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links are unavailable: {exc}")
+
+
 @pytest.mark.parametrize("draft", [
     "/etc/hosts", "../caller/AGENTS.md", "support/../AGENTS.md", "./AGENTS.md", "support//draft one.md",
     "-h", "support\\draft one.md", "support/draft\none.md", "draft\u202eone.md", "", "x" * 1025,
     "missing.md", "support", "linked.md",
 ])
 def test_unsafe_or_missing_paths_stop_before_the_runner(tmp_path, caller, draft):
-    (caller / "linked.md").symlink_to(caller / "AGENTS.md")
+    if draft == "linked.md":
+        _symlink(caller / "linked.md", caller / "AGENTS.md")
     runner = _stand_in_runner(tmp_path, _receipt("PASS"), 0)
     completed, outputs, summary = _run_step(tmp_path, caller, runner, draft=draft, upload="true")
     assert completed.returncode == 1
@@ -208,7 +245,7 @@ def test_unsafe_or_missing_paths_stop_before_the_runner(tmp_path, caller, draft)
 
 
 def test_symlinked_directory_is_not_followed(tmp_path, caller):
-    (caller / "linked").symlink_to(caller / "support", target_is_directory=True)
+    _symlink(caller / "linked", caller / "support", target_is_directory=True)
     runner = _stand_in_runner(tmp_path, _receipt("PASS"), 0)
     completed, outputs, _ = _run_step(tmp_path, caller, runner, draft="linked/draft one.md")
     assert outputs["status"] == "ERROR"
