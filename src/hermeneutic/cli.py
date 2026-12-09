@@ -135,22 +135,45 @@ def _cmd_bucket(args: argparse.Namespace) -> int:
     counts = Counter()
     unbucketed = 0
     n = 0
-    with open(args.triples) as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            n += 1
-            d = json.loads(line)
-            text = d.get("user_correction", "")
-            placed = False
-            for name, rx in rxs:
-                if rx.search(text):
-                    counts[name] += 1
-                    placed = True
-                    break
-            if not placed:
-                unbucketed += 1
+    safe_path = ascii(str(args.triples))
+    try:
+        with open(args.triples, "rb") as f:
+            for line_number, raw in enumerate(f, start=1):
+                reason = ""
+                text = ""
+                try:
+                    line = raw.decode("utf-8").strip()
+                except UnicodeDecodeError:
+                    reason = "invalid UTF-8"
+                else:
+                    if not line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except (json.JSONDecodeError, RecursionError):
+                        reason = "invalid JSON"
+                    else:
+                        if not isinstance(d, dict):
+                            reason = "record must be a JSON object"
+                        else:
+                            text = d.get("user_correction", "")
+                            if not isinstance(text, str):
+                                reason = "field 'user_correction' must be a string"
+                if reason:
+                    print(f"ERROR: {safe_path}: line {line_number}: {reason}", file=sys.stderr)
+                    return 2
+                n += 1
+                placed = False
+                for name, rx in rxs:
+                    if rx.search(text):
+                        counts[name] += 1
+                        placed = True
+                        break
+                if not placed:
+                    unbucketed += 1
+    except OSError:
+        print(f"ERROR: cannot read triples file: {safe_path}", file=sys.stderr)
+        return 2
 
     print(f"total: {n}")
     for name, _ in BUCKETS:
