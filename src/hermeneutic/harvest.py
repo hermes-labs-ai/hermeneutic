@@ -239,6 +239,10 @@ class QueueError(Exception):
         self.line = line
 
 
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant: {value}")
+
+
 def read_queue(queue_path: str | Path) -> list[Triple]:
     """Read and validate a whole review queue, then return the promotable triples.
 
@@ -248,7 +252,9 @@ def read_queue(queue_path: str | Path) -> list[Triple]:
 
     Selection mirrors :func:`promote`; ``test_read_queue_matches_promote``
     keeps the two in sync. Raises :class:`QueueError` for unreadable files,
-    invalid UTF-8, invalid JSON, or JSON that is not an object.
+    invalid UTF-8, invalid JSON (including non-standard constants and
+    over-nested input), records that are not objects, or promoted fields that
+    are not strings.
     """
     path = Path(queue_path)
     try:
@@ -259,7 +265,7 @@ def read_queue(queue_path: str | Path) -> list[Triple]:
         raise QueueError(path, 0, f"cannot read queue: {exc.strerror or exc}") from None
 
     triples: list[Triple] = []
-    for line_number, raw_line in enumerate(raw.split(b"\n"), start=1):
+    for line_number, raw_line in enumerate(raw.splitlines(), start=1):
         try:
             line = raw_line.decode("utf-8").strip()
         except UnicodeDecodeError:
@@ -267,15 +273,22 @@ def read_queue(queue_path: str | Path) -> list[Triple]:
         if not line:
             continue
         try:
-            record = json.loads(line)
+            record = json.loads(line, parse_constant=_reject_constant)
         except json.JSONDecodeError as exc:
             raise QueueError(path, line_number, f"invalid JSON: {exc.msg}") from None
+        except ValueError as exc:
+            raise QueueError(path, line_number, f"invalid JSON: {exc}") from None
+        except RecursionError:
+            raise QueueError(path, line_number, "invalid JSON: nested too deeply") from None
         if not isinstance(record, dict):
             raise QueueError(path, line_number, "not a JSON object")
         if record.get("status") != "accepted":
             continue
         if record.get("kind") not in ("confirmed_catch", "missed_drift"):
             continue
+        for name in ("session", "timestamp", "orig_prompt", "assistant_excerpt", "user_reaction"):
+            if not isinstance(record.get(name, ""), str):
+                raise QueueError(path, line_number, f"field {name!r} must be a string")
         triples.append(Triple(
             session=record.get("session", ""),
             timestamp=record.get("timestamp", ""),

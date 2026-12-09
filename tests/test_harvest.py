@@ -186,7 +186,7 @@ def test_read_queue_matches_promote_on_valid_queue(tmp_path):
 
 def test_cli_promote_invalid_line_leaves_corpus_unchanged(tmp_path, capsys):
     corpus = tmp_path / "corpus.jsonl"
-    corpus.write_text('{"session":"existing"}\n')
+    corpus.write_bytes(b'{"session":"existing"}\n')
     queue = tmp_path / "queue.jsonl"
     queue.write_text(json.dumps(_accepted_record()) + "\nnot json\n")
 
@@ -196,12 +196,12 @@ def test_cli_promote_invalid_line_leaves_corpus_unchanged(tmp_path, capsys):
     err = capsys.readouterr().err
     assert err.count("ERROR:") == 1
     assert "line 2" in err
-    assert corpus.read_text() == '{"session":"existing"}\n'
+    assert corpus.read_bytes() == b'{"session":"existing"}\n'
 
 
 def test_cli_promote_rejects_invalid_utf8(tmp_path, capsys):
     corpus = tmp_path / "corpus.jsonl"
-    corpus.write_text('{"session":"existing"}\n')
+    corpus.write_bytes(b'{"session":"existing"}\n')
     queue = tmp_path / "queue.jsonl"
     queue.write_bytes(json.dumps(_accepted_record()).encode() + b"\n\xff\n")
 
@@ -209,7 +209,7 @@ def test_cli_promote_rejects_invalid_utf8(tmp_path, capsys):
 
     assert rc == 2
     assert "invalid UTF-8" in capsys.readouterr().err
-    assert corpus.read_text() == '{"session":"existing"}\n'
+    assert corpus.read_bytes() == b'{"session":"existing"}\n'
 
 
 def test_cli_promote_rejects_non_object_line(tmp_path, capsys):
@@ -232,6 +232,74 @@ def test_cli_promote_missing_queue_does_not_create_out(tmp_path, capsys):
     assert "no such file" in capsys.readouterr().err
     assert not out.exists()
     assert not out.parent.exists()
+
+
+def test_cli_promote_accepts_crlf_and_cr_separators(tmp_path):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_bytes(
+        json.dumps(_accepted_record()).encode() + b"\r\n"
+        + json.dumps(_accepted_record(session="s2")).encode() + b"\r"
+    )
+    out = tmp_path / "out.jsonl"
+
+    rc = main(["promote", str(queue), "--out", str(out)])
+
+    assert rc == 0
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_cli_promote_rejects_non_standard_constant(tmp_path, capsys):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text(
+        '{"kind":"confirmed_catch","status":"accepted","session":"s",'
+        '"timestamp":NaN,"orig_prompt":"p","assistant_excerpt":"a",'
+        '"user_reaction":"no"}\n'
+    )
+
+    rc = main(["promote", str(queue), "--out", str(tmp_path / "out.jsonl")])
+
+    assert rc == 2
+    assert "non-standard JSON constant" in capsys.readouterr().err
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def test_cli_promote_rejects_deeply_nested_json(tmp_path, capsys):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text("[" * 2000 + "]" * 2000 + "\n")
+
+    rc = main(["promote", str(queue), "--out", str(tmp_path / "out.jsonl")])
+
+    assert rc == 2
+    assert "ERROR:" in capsys.readouterr().err
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def test_cli_promote_rejects_non_string_field(tmp_path, capsys):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text(json.dumps(_accepted_record(session=123)) + "\n")
+
+    rc = main(["promote", str(queue), "--out", str(tmp_path / "out.jsonl")])
+
+    assert rc == 2
+    assert "must be a string" in capsys.readouterr().err
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def test_cli_promote_unreadable_queue_does_not_create_out(tmp_path, capsys, monkeypatch):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text(json.dumps(_accepted_record()) + "\n")
+    out = tmp_path / "new.jsonl"
+
+    def unreadable(self):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+
+    rc = main(["promote", str(queue), "--out", str(out)])
+
+    assert rc == 2
+    assert "cannot read queue" in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_promote_skips_pending(tmp_path):
