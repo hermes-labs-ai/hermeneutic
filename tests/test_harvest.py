@@ -24,6 +24,20 @@ ACCEPTANCE = "great, thanks — looks good"
 SILENT_DRIFT = "The refactor you wanted lives in utils.py now."
 
 
+def _accepted_record(**overrides):
+    record = {
+        "kind": "confirmed_catch",
+        "status": "accepted",
+        "session": "s1",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "orig_prompt": "p",
+        "assistant_excerpt": "a",
+        "user_reaction": "no, the other file",
+    }
+    record.update(overrides)
+    return record
+
+
 def _write_log(path: Path, turns):
     with open(path, "w") as f:
         for role, text in turns:
@@ -156,6 +170,68 @@ def test_promote_only_accepted_correction_kinds(tmp_path):
     assert t.user_correction == CORRECTION
     assert t.orig_prompt == "run the tests"
     assert t.prior_assistant.startswith("Done")
+
+
+def test_read_queue_matches_promote_on_valid_queue(tmp_path):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text(
+        json.dumps(_accepted_record()) + "\n"
+        + json.dumps(_accepted_record(kind="missed_drift")) + "\n"
+        + json.dumps(_accepted_record(status="pending")) + "\n"
+    )
+    from_read = [t.to_json() for t in harvest.read_queue(queue)]
+    from_promote = [t.to_json() for t in harvest.promote(queue)]
+    assert from_read == from_promote
+
+
+def test_cli_promote_invalid_line_leaves_corpus_unchanged(tmp_path, capsys):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text('{"session":"existing"}\n')
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text(json.dumps(_accepted_record()) + "\nnot json\n")
+
+    rc = main(["promote", str(queue), "--out", str(corpus)])
+
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert err.count("ERROR:") == 1
+    assert "line 2" in err
+    assert corpus.read_text() == '{"session":"existing"}\n'
+
+
+def test_cli_promote_rejects_invalid_utf8(tmp_path, capsys):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text('{"session":"existing"}\n')
+    queue = tmp_path / "queue.jsonl"
+    queue.write_bytes(json.dumps(_accepted_record()).encode() + b"\n\xff\n")
+
+    rc = main(["promote", str(queue), "--out", str(corpus)])
+
+    assert rc == 2
+    assert "invalid UTF-8" in capsys.readouterr().err
+    assert corpus.read_text() == '{"session":"existing"}\n'
+
+
+def test_cli_promote_rejects_non_object_line(tmp_path, capsys):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text("[1, 2]\n")
+
+    rc = main(["promote", str(queue), "--out", str(tmp_path / "out.jsonl")])
+
+    assert rc == 2
+    assert "not a JSON object" in capsys.readouterr().err
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def test_cli_promote_missing_queue_does_not_create_out(tmp_path, capsys):
+    out = tmp_path / "nested" / "new.jsonl"
+
+    rc = main(["promote", str(tmp_path / "missing.jsonl"), "--out", str(out)])
+
+    assert rc == 2
+    assert "no such file" in capsys.readouterr().err
+    assert not out.exists()
+    assert not out.parent.exists()
 
 
 def test_promote_skips_pending(tmp_path):

@@ -32,6 +32,12 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
   remain outside this release.
 
 ## [Unreleased]
+### Fixed
+
+- `hermeneutic promote` now validates the whole review queue before opening
+  `--out`, so a malformed line or a missing queue leaves an existing corpus
+  byte-for-byte unchanged and never creates an empty output file. The error
+  reports the path and line number and exits with status 2.
 
 ### Added
 

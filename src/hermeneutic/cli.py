@@ -514,12 +514,18 @@ def _cmd_harvest(args: argparse.Namespace) -> int:
 def _cmd_promote(args: argparse.Namespace) -> int:
     from hermeneutic import harvest
 
+    try:
+        triples = harvest.read_queue(args.queue)
+    except harvest.QueueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
     out = _open_out(args.out, "a")
     if out is None:
         return 2
     n = 0
     try:
-        for trip in harvest.promote(args.queue):
+        for trip in triples:
             out.write(trip.to_json() + "\n")
             n += 1
     finally:
