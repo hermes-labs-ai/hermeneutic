@@ -40,6 +40,11 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
   commit and hash-locked LintLang 0.9.0 and Hermeneutic 0.1.15 wheels, and keeps
   tool diagnostics out of logs unless the caller uploads the receipt.
 
+### Documentation
+
+- Make the correction-memory quickstart runnable with the packaged lesson ID
+  and show how to recognize the attributed match in the CLI output.
+
 ## [0.1.16a1] — Candidate, unreleased
 
 ### Experimental language fixes

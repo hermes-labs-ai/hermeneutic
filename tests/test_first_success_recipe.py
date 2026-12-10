@@ -1,8 +1,11 @@
-"""Exercise the first-success gate recipe and its offline behavior."""
+"""Exercise the published correction-memory and draft-gate quickstarts."""
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -185,8 +188,6 @@ def test_readme_publishes_the_first_success_recipe():
 
 
 def test_readme_first_success_install_pins_the_packaged_release():
-    import re
-
     from hermeneutic import __version__
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
@@ -197,3 +198,34 @@ def test_readme_first_success_install_pins_the_packaged_release():
     for line in installs:
         expected = __version__
         assert f"hermeneutic=={expected}" in line, line
+
+
+def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(tmp_path):
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    recipe = readme.split("## Try correction memory\n", 1)[1].split("\n## ", 1)[0]
+    _, prepare, retrieve = re.findall(r"```sh\n(.*?)\n```", recipe, re.DOTALL)
+    interpreter = shlex.quote(sys.executable)
+    result = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", (
+            f'hermeneutic() {{ {interpreter} -m hermeneutic.cli "$@"; }}\n'
+            f'python() {{ {interpreter} "$@"; }}\n'
+            f"{{\n{prepare}\n}} > candidate-output.txt\n{retrieve}\n"
+        )],
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path), "PYTHONPATH": str(REPO_ROOT / "src")},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    candidate_output = (tmp_path / "candidate-output.txt").read_text(encoding="utf-8")
+    candidate, = json.loads(candidate_output[candidate_output.index("\n{") + 1:])["lessons"]
+    match, = json.loads(result.stdout)["matches"]
+    assert candidate["status"] == "candidate"
+    assert match["status"] == "active"
+    assert candidate["id"] == match["id"]
+    assert match["scope"] == "home/kitchen"
+    assert match["provenance"]["evidence"] == "triple-id-1"
+    assert "dirty plates on the table" in match["lesson"]
+    assert match["lesson"] == match["provenance"]["episode"]["user_correction"]
