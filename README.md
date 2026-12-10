@@ -49,14 +49,14 @@ This packaged fictional episode needs no personal logs, model, account, or
 server. Preserve the original correction and derive its candidate:
 
 ```sh
-demo_dir="$(mktemp -d)"
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/hermeneutic-demo.XXXXXX")"
 demo_dir="$(cd "$demo_dir" && pwd -P)"
 hermeneutic demo --scenario dishes --out "$demo_dir/sessions"
 hermeneutic mine "$demo_dir/sessions" --format openai --glob '*.json' \
   --out "$demo_dir/triples.jsonl"
 hermeneutic learn --triples "$demo_dir/triples.jsonl" --evidence triple-id-1 \
-  --scope home/kitchen --memory "$demo_dir/lessons.json"
-hermeneutic lessons --memory "$demo_dir/lessons.json"
+  --scope home/kitchen --memory "$demo_dir/lessons.json" >/dev/null
+hermeneutic lessons --memory "$demo_dir/lessons.json" | python -m json.tool
 ```
 
 The second shell line resolves the temporary directory to its physical path;
@@ -65,17 +65,22 @@ correction as a verbatim candidate and the original instruction as its lexical
 cue. It retains provenance and fingerprints. Candidates do not contribute
 context until confirmed.
 
-Inspect the candidate and its original episode. Copy its printed lesson ID
-into the confirmation command; no rewriting of the correction is required:
+In `lessons`, check that the candidate's `status` is `candidate`, its `scope`
+is `home/kitchen`, and `provenance.episode.user_correction` mentions the dirty
+plates on the table. Then confirm the ID for this packaged example. For your
+own corrections, use the `id` of the candidate you inspected:
 
 ```sh
-hermeneutic confirm LESSON-ID --memory "$demo_dir/lessons.json"
-hermeneutic context 'Wash the dishes after supper.' --scope home/kitchen \
-  --memory "$demo_dir/lessons.json"
+hermeneutic confirm lesson-6623732f3fb451793386613d \
+  --memory "$demo_dir/lessons.json" >/dev/null &&
+  hermeneutic context 'Wash the dishes after supper.' --scope home/kitchen \
+    --memory "$demo_dir/lessons.json" | python -m json.tool
 ```
 
-The later instruction contains no reminder about table plates. Give the
-returned context and that instruction to a fresh agent. It must inspect the
+The result should contain one entry in `matches` with `status: active` and
+`provenance.evidence: triple-id-1`. Its `lesson` contains the table-plates
+correction, which the later instruction leaves implicit. Give the returned
+`context` and that instruction to a fresh agent. It must inspect the
 attributed correction, check that the home/kitchen scope still applies, and
 include collecting the dirty table plates in its action. Printing a matching
 lesson alone does not demonstrate action transfer. The

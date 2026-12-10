@@ -1,8 +1,10 @@
-"""Exercise the first-success gate recipe and its offline behavior."""
+"""Exercise the published correction-memory and draft-gate quickstarts."""
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -185,8 +187,6 @@ def test_readme_publishes_the_first_success_recipe():
 
 
 def test_readme_first_success_install_pins_the_packaged_release():
-    import re
-
     from hermeneutic import __version__
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
@@ -197,3 +197,37 @@ def test_readme_first_success_install_pins_the_packaged_release():
     for line in installs:
         expected = __version__
         assert f"hermeneutic=={expected}" in line, line
+
+
+def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(capsys, tmp_path):
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    recipe = readme.split("## Try correction memory\n", 1)[1].split("\n## ", 1)[0]
+    confirmation = re.search(r"^hermeneutic confirm (lesson-[0-9a-f]{24})\s", recipe, re.MULTILINE)
+    assert confirmation is not None, "The packaged demo needs a runnable confirmation command"
+    lesson_id = confirmation[1]
+
+    demo_dir = tmp_path.resolve()
+    sessions = str(demo_dir / "sessions")
+    triples = str(demo_dir / "triples.jsonl")
+    memory = ["--memory", str(demo_dir / "lessons.json")]
+    scope = ["--scope", "home/kitchen"]
+    assert main(["demo", "--scenario", "dishes", "--out", sessions]) == 0
+    assert main(["mine", sessions, "--format", "openai", "--glob", "*.json", "--out", triples]) == 0
+    assert main(["learn", "--triples", triples, "--evidence", "triple-id-1", *scope, *memory]) == 0
+    capsys.readouterr()
+
+    assert main(["lessons", *memory]) == 0
+    candidate, = json.loads(capsys.readouterr().out)["lessons"]
+    assert candidate["status"] == "candidate"
+    assert candidate["id"] == lesson_id
+
+    assert main(["confirm", lesson_id, *memory]) == 0
+    capsys.readouterr()
+    assert main(["context", "Wash the dishes after supper.", *scope, *memory]) == 0
+    match, = json.loads(capsys.readouterr().out)["matches"]
+    assert match["status"] == "active"
+    assert match["id"] == lesson_id
+    assert match["scope"] == "home/kitchen"
+    assert match["provenance"]["evidence"] == "triple-id-1"
+    assert "dirty plates on the table" in match["lesson"]
+    assert match["lesson"] == match["provenance"]["episode"]["user_correction"]
