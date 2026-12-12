@@ -10,7 +10,7 @@ Preview: attributed, scoped correction memory for coding agents.
 
 by [Hermes Labs](https://hermes-labs.ai)
 
-[PyPI](https://pypi.org/project/hermeneutic/) · [Try correction memory](#try-correction-memory) · [Host workflow](#use-it-in-a-fresh-agent-session) · [Draft gate](#try-the-gate) · [Integrations](integrations/README.md)
+[PyPI](https://pypi.org/project/hermeneutic/) · [Try correction memory](#try-correction-memory) · [Host workflow](#use-it-in-a-fresh-agent-session) · [Try the draft gate in your browser](#try-the-gate) · [Integrations](integrations/README.md)
 
 </div>
 
@@ -176,8 +176,14 @@ establish downstream lesson application or general improvement across users.
 
 ## Try the gate
 
+[Edit a fictional release update in your browser](https://molab.marimo.io/github/hermes-labs-ai/hermeneutic/blob/main/examples/draft_review.py/wasm)
+with stable Hermeneutic 0.1.15. Compare “Done. All tests passed.” with a
+narrower report, then try **Blind spot** to see an unsupported claim pass.
+The [notebook](examples/draft_review.py) runs on marimo’s molab without
+a login. Use fictional text there. Check private drafts locally.
+
 The separate fixed offline gate inspects outgoing wording. It does not learn
-from lesson memory. Requires Python 3.10+:
+from lesson memory. For the local preview, use Python 3.10+:
 
 ```bash
 python3 -m venv .venv
