@@ -227,3 +227,74 @@ def promote(queue_path: str | Path) -> Iterator[Triple]:
                 user_correction=d.get("user_reaction", ""),
                 next_assistant="",
             )
+
+
+class QueueError(Exception):
+    """A review queue could not be read or parsed."""
+
+    def __init__(self, path: str | Path, line: int, reason: str) -> None:
+        where = ascii(str(path))
+        message = f"{where}: line {line}: {reason}" if line else f"{where}: {reason}"
+        super().__init__(message)
+        self.line = line
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant: {value}")
+
+
+def read_queue(queue_path: str | Path) -> list[Triple]:
+    """Read and validate a whole review queue, then return the promotable triples.
+
+    Unlike :func:`promote`, which yields lazily, this finishes reading and
+    validating the queue before returning, so a caller can open its output
+    only once the input is known to be valid.
+
+    Selection mirrors :func:`promote`; ``test_read_queue_matches_promote``
+    keeps the two in sync. Raises :class:`QueueError` for unreadable files,
+    invalid UTF-8, invalid JSON (including non-standard constants and
+    over-nested input), records that are not objects, or promoted fields that
+    are not strings.
+    """
+    path = Path(queue_path)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raise QueueError(path, 0, "no such file") from None
+    except OSError as exc:
+        raise QueueError(path, 0, f"cannot read queue: {exc.strerror or exc}") from None
+
+    triples: list[Triple] = []
+    for line_number, raw_line in enumerate(raw.splitlines(), start=1):
+        try:
+            line = raw_line.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            raise QueueError(path, line_number, "invalid UTF-8") from None
+        if not line:
+            continue
+        try:
+            record = json.loads(line, parse_constant=_reject_constant)
+        except json.JSONDecodeError as exc:
+            raise QueueError(path, line_number, f"invalid JSON: {exc.msg}") from None
+        except ValueError as exc:
+            raise QueueError(path, line_number, f"invalid JSON: {exc}") from None
+        except RecursionError:
+            raise QueueError(path, line_number, "invalid JSON: nested too deeply") from None
+        if not isinstance(record, dict):
+            raise QueueError(path, line_number, "not a JSON object")
+        if record.get("status") != "accepted":
+            continue
+        if record.get("kind") not in ("confirmed_catch", "missed_drift"):
+            continue
+        for name in ("session", "timestamp", "orig_prompt", "assistant_excerpt", "user_reaction"):
+            if not isinstance(record.get(name, ""), str):
+                raise QueueError(path, line_number, f"field {name!r} must be a string")
+        triples.append(Triple(
+            session=record.get("session", ""),
+            timestamp=record.get("timestamp", ""),
+            orig_prompt=record.get("orig_prompt", ""),
+            prior_assistant=record.get("assistant_excerpt", ""),
+            user_correction=record.get("user_reaction", ""),
+            next_assistant="",
+        ))
+    return triples
