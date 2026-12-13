@@ -109,6 +109,9 @@ jobs:
           persist-credentials: false
       - name: Check the Gemini install guide against the stable hook
         run: python scripts/check-gemini-stable.py .stable-maintenance
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.x"
       - name: Verify stable maintenance artifacts
         shell: bash
         working-directory: .stable-maintenance
@@ -120,6 +123,7 @@ jobs:
           python -m build
           python -m twine check dist/*
           python -m pip install --no-deps dist/*.whl
+          node "$GITHUB_WORKSPACE/scripts/check-openclaw-stable.mjs"
           bash scripts/smoke-installed-cli.sh
           python scripts/check-correction-demo.py
           tmp="$(mktemp -d)"

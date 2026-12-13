@@ -6,6 +6,8 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ### Added
 
+- Check the OpenClaw install guide and reply handler against the stable wheel in CI.
+
 - A CI check that matches the Gemini CLI install guide to the stable release
   and exercises its draft check and one-retry limit in a path containing spaces.
 
