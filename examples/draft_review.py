@@ -61,7 +61,8 @@ def _(choice, examples, mo):
         rows=3,
         max_length=500,
         full_width=True,
-        debounce=250,
+        # Debounced updates can be dropped after a preset resets the editor.
+        debounce=False,
     )
     mo.vstack([draft])
     return (draft,)
