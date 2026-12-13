@@ -112,6 +112,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.x"
+      - name: Check the Qwen Code stable install and replay the installed Stop hook
+        timeout-minutes: 5
+        run: python scripts/check-qwen-stable.py .stable-maintenance
       - name: Verify stable maintenance artifacts
         shell: bash
         working-directory: .stable-maintenance
