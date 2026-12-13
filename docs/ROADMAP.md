@@ -11,8 +11,8 @@ The lesson workflow ships as **0.1.16a2**, an explicit preview. The initial
 uplift. A separate [counterfactual](../evals/lesson-transfer/counterfactual-agent-results.json)
 recorded a positive action-plan change; it and the public host trials establish
 only bounded synthetic behavior.
-Stable 0.1.15 remains the stable release. Maturation requires the following
-work; release packaging is not evidence that these gates were met.
+The [stable release](https://pypi.org/project/hermeneutic/) is available
+separately. Maturation requires the following work; release packaging is not evidence that these gates were met.
 
 | Next increment | Evidence required before expanding it |
 | --- | --- |

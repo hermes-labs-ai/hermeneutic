@@ -10,7 +10,7 @@ An episode is original evidence. By default, learn derives a verbatim source-cor
 python3 -m pip install hermeneutic==0.1.16a2
 ```
 
-Python 3.10+; no required Python runtime dependencies or model calls for lesson memory. Source builds use hatchling>=1.24. This is a lesson-memory preview, not the stable release. The exact version pin selects the prerelease without --pre; stable 0.1.15 remains available. Language mapping in the separate draft gate is experimental and advisory.
+Python 3.10+; no required Python runtime dependencies or model calls for lesson memory. Source builds use hatchling>=1.24. This is a lesson-memory preview, not the stable release. The exact version pin selects the prerelease without --pre; the stable release is listed separately at https://pypi.org/project/hermeneutic/. Language mapping in the separate draft gate is experimental and advisory.
 
 ## Primary workflow: learn, context, apply
 

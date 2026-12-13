@@ -2,7 +2,7 @@
 
 ## Supported releases
 
-Security fixes target the latest stable release, 0.1.15. Users of the
+Security fixes target the latest stable release. Users of the
 opt-in 0.1.16a2 preview can report issues through the same channel. See the
 [release history](https://github.com/hermes-labs-ai/hermeneutic/releases) for
 current release and preview status.
@@ -41,9 +41,11 @@ a [current security contact](https://hermes-labs.ai/.well-known/security.txt).
   [integration inventory](integrations/README.md) before enabling an adapter.
 - Telemetry is off by default. `HERMENEUTIC_TELEMETRY` names a local JSONL
   file. The optional `raw` context mode can record draft windows and prompt
-  excerpts even when a command's stdout omits text. Keep the sink in a
-  private directory with filesystem access controls appropriate for your
-  environment.
+  excerpts even when a command's stdout omits text. Version 0.1.17 and
+  updated preview source request POSIX mode `0600` for new sinks. On POSIX,
+  raw records require a regular file owned by the caller with no group or
+  other permission bits. Keep the sink in a private directory with
+  filesystem access controls appropriate for your environment.
 - The optional Python Router can invoke the configured rubric executable,
   judge, and repair callbacks. Their network, credential, and storage
   behavior depends on the embedding application.

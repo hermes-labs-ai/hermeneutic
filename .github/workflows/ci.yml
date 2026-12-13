@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  STABLE_MAINTENANCE_COMMIT: 8e35979f760f91673e37e28718632f0a94c49d9f
+
 jobs:
   openclaw-integration:
     runs-on: ubuntu-latest
@@ -50,6 +53,22 @@ jobs:
 
       - name: Test
         run: pytest -ra
+      - name: Check out stable maintenance source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.STABLE_MAINTENANCE_COMMIT }}
+          path: .stable-maintenance
+          persist-credentials: false
+      - name: Test stable maintenance source
+        shell: bash
+        working-directory: .stable-maintenance
+        run: |
+          test "$(git rev-parse HEAD)" = "$STABLE_MAINTENANCE_COMMIT"
+          python -m venv "$RUNNER_TEMP/stable-venv"
+          source "$RUNNER_TEMP/stable-venv/bin/activate"
+          python -m pip install -e ".[dev]"
+          ruff check src tests
+          python -m pytest -ra
 
   package:
     runs-on: ubuntu-latest
@@ -77,6 +96,30 @@ jobs:
       - name: Test the exact source distribution
         shell: bash
         run: |
+          tmp="$(mktemp -d)"
+          tar -xzf dist/hermeneutic-*.tar.gz -C "$tmp"
+          cd "$tmp"/hermeneutic-*
+          python -m pip install -e ".[dev]"
+          python -m pytest -ra
+      - name: Check out stable maintenance source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.STABLE_MAINTENANCE_COMMIT }}
+          path: .stable-maintenance
+          persist-credentials: false
+      - name: Verify stable maintenance artifacts
+        shell: bash
+        working-directory: .stable-maintenance
+        run: |
+          test "$(git rev-parse HEAD)" = "$STABLE_MAINTENANCE_COMMIT"
+          python -m venv "$RUNNER_TEMP/stable-venv"
+          source "$RUNNER_TEMP/stable-venv/bin/activate"
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+          python -m pip install --no-deps dist/*.whl
+          bash scripts/smoke-installed-cli.sh
+          python scripts/check-correction-demo.py
           tmp="$(mktemp -d)"
           tar -xzf dist/hermeneutic-*.tar.gz -C "$tmp"
           cd "$tmp"/hermeneutic-*
