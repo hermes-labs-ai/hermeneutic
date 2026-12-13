@@ -107,6 +107,8 @@ jobs:
           ref: ${{ env.STABLE_MAINTENANCE_COMMIT }}
           path: .stable-maintenance
           persist-credentials: false
+      - name: Check the Gemini install guide against the stable hook
+        run: python scripts/check-gemini-stable.py .stable-maintenance
       - name: Verify stable maintenance artifacts
         shell: bash
         working-directory: .stable-maintenance

@@ -6,6 +6,9 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ### Added
 
+- A CI check that matches the Gemini CLI install guide to the stable release
+  and exercises its draft check and one-retry limit in a path containing spaces.
+
 - An editable marimo notebook for checking fictional release updates with the
   stable English draft gate. It includes a claim that passes without evidence.
 
