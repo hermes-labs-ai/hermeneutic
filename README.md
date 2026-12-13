@@ -31,6 +31,13 @@ than synthesizing a general rule with a model. The host supplies semantic
 applicability judgment. Keep it in a workflow when corrected meaning needs to
 survive sessions with evidence you can inspect, scope, confirm, and revoke.
 
+| Task | Release and first check | Repeat |
+| --- | --- | --- |
+| Carry a correction into another session | [Preview 0.1.16a2](#try-correction-memory) · inspect and confirm a fictional lesson | [Check its scope in a fresh session](#use-it-in-a-fresh-agent-session) |
+| Review a draft for unsupported certainty | [Stable 0.1.17](#try-the-gate) · compare a risky claim with a neutral draft | Run the gate before sending each draft |
+
+Use a separate Python environment for each release. The gate checks wording. Only the preview workflow below derives and confirms lessons.
+
 ## Try correction memory
 
 Requires Python 3.10+. Install preview **0.1.16a2**:
@@ -183,12 +190,12 @@ The [notebook](examples/draft_review.py) runs on marimo’s molab without
 a login. Use fictional text there. Check private drafts locally.
 
 The separate fixed offline gate inspects outgoing wording. It does not learn
-from lesson memory. For the local preview, use Python 3.10+:
+from lesson memory. For the stable CLI, use Python 3.10+:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install hermeneutic==0.1.16a2
+python3 -m venv .venv-gate
+source .venv-gate/bin/activate
+python -m pip install hermeneutic==0.1.17
 printf '%s\n' 'Done — shipped 14 files, all tests pass.' | hermeneutic gate
 ```
 
