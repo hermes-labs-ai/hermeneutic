@@ -17,6 +17,30 @@ EXAMPLE = Path(__file__).resolve().parent
 
 
 class ReleaseCheckTests(unittest.TestCase):
+    def test_partial_tool_inspection_is_an_error_even_with_a_clean_prompt(self):
+        for tools in ([{}], [{}, {"name": "lookup", "description": ""}]):
+            with self.subTest(tools=tools):
+                content = json.dumps({"system_prompt": "Return JSON.", "tools": tools}).encode()
+                status, evidence = release.scan_instructions(Path("agent.json"), content)
+                self.assertTrue(evidence["report"]["not_inspected"])
+                self.assertEqual(status, release.ERROR)
+
+    def test_complete_prompt_can_pass(self):
+        status, evidence = release.scan_instructions(
+            Path("agent.json"), b'{"system_prompt": "Return JSON."}'
+        )
+        self.assertEqual(evidence["report"]["not_inspected"], [])
+        self.assertEqual(status, release.PASS)
+
+    def test_missing_or_malformed_coverage_cannot_pass(self):
+        for fields in ({}, {"not_inspected": None}, {"not_inspected": ""}):
+            report = {"verdict": "PASS", "inspected": {"system_prompt": 1}, **fields}
+            with self.subTest(fields=fields), patch.object(
+                release, "run_tool", return_value=(0, json.dumps([report]).encode(), b"")
+            ):
+                status, _ = release.scan_instructions(Path("AGENTS.md"), b"Return JSON.")
+                self.assertEqual(status, release.ERROR)
+
     def test_snapshot_checks_original_draft_after_replacement(self):
         original = (EXAMPLE / "fixtures/bad/response.md").read_bytes()
         with tempfile.TemporaryDirectory() as folder:

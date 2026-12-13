@@ -13,7 +13,7 @@ from pathlib import Path
 
 PASS, HOLD, ERROR = "PASS", "HOLD", "ERROR"
 EXIT_CODES = {PASS: 0, HOLD: 1, ERROR: 2}
-PINS = {"lintlang": "0.9.0", "hermeneutic": "0.1.15", "PyYAML": "6.0.3"}
+PINS = {"lintlang": "0.10.0", "hermeneutic": "0.1.17", "PyYAML": "6.0.3"}
 TIMEOUT_SECONDS = 15
 MAX_INPUT_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024

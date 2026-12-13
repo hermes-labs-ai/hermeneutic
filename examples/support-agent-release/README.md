@@ -6,7 +6,7 @@ LintLang checks the agent instructions for structural findings. Hermeneutic chec
 
 ## Try it
 
-The commands below use the POSIX virtual-environment layout. Use Python 3.10 or newer with a compatible PyYAML wheel for your platform. Check `python3 --version` before creating the environment. If it reports 3.9, use an explicit supported executable such as `python3.14` in the `-m venv` command. The example was replayed on macOS arm64 with CPython 3.14 and pip-compatible wheels. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
+The commands below use the POSIX virtual-environment layout. Use Python 3.10 or newer with a compatible PyYAML wheel for your platform. Check `python3 --version` before creating the environment. If it reports 3.9, use an explicit supported executable such as `python3.14` in the `-m venv` command. Run from this directory. The download needs access to PyPI once. Skip it if you already have a compatible wheelhouse in `wheels/`. Installation from the wheelhouse and both checks can run without network access, credentials, a model, or a local Hermes checkout.
 
 ```sh
 python3 -m venv .venv
@@ -78,4 +78,4 @@ The log and job summary show each check's status, the input path from your workf
 
 This repository calls the workflow on all four fixture pairings in [`support-agent-release-example.yml`](../../.github/workflows/support-agent-release-example.yml) and compares the results with the table above.
 
-[LintLang 0.9.0](https://pypi.org/project/lintlang/0.9.0/) · [Hermeneutic 0.1.15](https://pypi.org/project/hermeneutic/0.1.15/)
+[LintLang 0.10.0](https://pypi.org/project/lintlang/0.10.0/) · [Hermeneutic 0.1.17](https://pypi.org/project/hermeneutic/0.1.17/)

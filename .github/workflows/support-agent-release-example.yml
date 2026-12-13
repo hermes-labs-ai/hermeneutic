@@ -22,6 +22,29 @@ permissions:
   contents: read
 
 jobs:
+  runner-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Check local installation and replay the synthetic receipt
+        working-directory: examples/support-agent-release
+        run: |
+          python -m venv "$RUNNER_TEMP/support"
+          source "$RUNNER_TEMP/support/bin/activate"
+          python -m pip install --only-binary=:all: -r requirements.txt
+          python -m pip check
+          status=0
+          python check_release.py fixtures/bad/instructions.txt fixtures/bad/response.md > "$RUNNER_TEMP/hold.json" || status=$?
+          test "$status" -eq 1
+          python -m unittest -v
+          diff -u example-hold.json "$RUNNER_TEMP/hold.json"
+
   good-release:
     uses: ./.github/workflows/support-agent-release.yml
     with:
