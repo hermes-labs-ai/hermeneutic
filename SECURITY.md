@@ -1,83 +1,62 @@
-# Security Policy
+# Security policy
 
-## Supported versions
+## Supported releases
 
-Security fixes target the current maintained 0.1.x line.
+Security fixes target the latest stable release, 0.1.15. Users of the
+opt-in 0.1.16a2 preview can report issues through the same channel. See the
+[release history](https://github.com/hermes-labs-ai/hermeneutic/releases) for
+current release and preview status.
 
-| Version | Supported |
-|---------|-----------|
-| 0.1.9   | ✅        |
-| 0.1.8   | ✅        |
-| 0.1.7   | ✅        |
-| < 0.1.7 | ❌        |
+## Reporting
 
-## Reporting a vulnerability
+Email **roli@hermes-labs.ai** with the subject `[security] hermeneutic`.
+Please report suspected vulnerabilities privately. Include the package
+version, the command or integration in use, what you observed, and the
+disclosure timing you prefer. Use a synthetic example or redact transcripts,
+correction memory, and credentials before sharing. The organization maintains
+a [current security contact](https://hermes-labs.ai/.well-known/security.txt).
 
-Please do **not** open a public GitHub issue for security reports.
+## Data and trust boundaries
 
-Email `roli@hermes-labs.ai` with subject `[security] hermeneutic`. Expect an acknowledgement within 5 business days.
+- The deterministic draft gate reads text from stdin or a file. Its structured
+  report omits matched text by default. Mining, inspection, harvesting, promotion,
+  and offline keyword recall can read or emit excerpts of private session logs
+  and correction corpora. Keep inputs and outputs in a directory you control.
+- Preview lesson memory uses an explicit local file. `learn` can store an
+  original correction verbatim with attributed source evidence. `context`
+  emits bounded, confirmed lessons for one exact scope. `revoke` disables
+  a lesson and retains its evidence. A host that includes this output in
+  prompts can expose it to its configured provider or retain it in transcripts.
+  Check relevance and authorization before passing retrieved text along.
+- Compile, indexing, and semantic or hybrid recall can send prompt or original
+  instruction text to Ollama over HTTP. The CLI's endpoint is
+  `127.0.0.1:11434`. The Python `ollama_embed()` URL is configurable.
+  Index files live under `~/.hermeneutic/` by default, with a
+  `HERMENEUTIC_HOME` override. Protect the index and review any alternate
+  Ollama endpoint's transport and data policy.
+- The opt-in compile installer writes a script under `~/.claude/hooks/`
+  and registers it in `~/.claude/settings.json`. The compatibility-only
+  Stop installer can edit the same settings. Installed hooks run with
+  the host user's privileges. Review the
+  [integration inventory](integrations/README.md) before enabling an adapter.
+- Telemetry is off by default. `HERMENEUTIC_TELEMETRY` names a local JSONL
+  file. The optional `raw` context mode can record draft windows and prompt
+  excerpts even when a command's stdout omits text. Keep the sink in a
+  private directory with filesystem access controls appropriate for your
+  environment.
+- The optional Python Router can invoke the configured rubric executable,
+  judge, and repair callbacks. Their network, credential, and storage
+  behavior depends on the embedding application.
+- The separate browser demo runs in a notebook loaded by Molab. Use the
+  packaged CLI for private drafts.
 
-Include:
-
-- a minimal reproducer (input prompt + command)
-- affected version
-- observed vs expected behavior
-- your disclosure timeline preference
-
-## Attack surface
-
-Honest inventory — this package is more than a pure text filter, and the
-surface differs by subcommand:
-
-**Always (gate, mine, bucket, harvest, promote):**
-
-- reads text files / stdin from paths you pass
-- runs regex heuristics over their content
-- writes reports to stdout or to output paths you pass
-
-**Compile layer (`compile`, `compile-index`):**
-
-- makes HTTP requests for embeddings to Ollama. The built-in CLI defaults to
-  `127.0.0.1:11434`; Python callers can override the `ollama_embed()` URL and
-  must assess that endpoint's transport and data policy.
-- reads/writes the local index under `~/.hermeneutic/`
-
-**Hook installers (`install-compile-hook` and compatibility-only `install-hook`, opt-in commands):**
-
-- writes a hook script into `~/.claude/hooks/`
-- edits `~/.claude/settings.json` to register it
-
-**Audit log (opt-in via `HERMENEUTIC_TELEMETRY`):**
-
-- appends JSONL to the local file path you set; in `raw` context mode that
-  file contains draft text windows — treat it with the sensitivity of the
-  logs it derives from. Off by default; never transmitted.
-
-The built-in CLI defaults do **not**:
-
-- make remote network requests; only the compile commands make HTTP requests,
-  and their built-in endpoint is localhost Ollama
-- handle credentials, tokens, or secrets
-
-The core CLI does not execute text from the mined corpus. The optional Python
-`Router` deliberately calls the rubric executable, judge, and repair functions
-configured by the embedding application. Those components may use networks or
-credentials and must be assessed separately.
-
-Realistic threat model: (a) regex pathological inputs (ReDoS), (b) memory
-pressure on very large inputs, (c) a hostile local process reading an opt-in
-`raw`-mode audit log, (d) the hook installer modifying `~/.claude/settings.json`
-without printing a preview, and (e) sensitive compile context being retained in
-a host transcript. Back up and review host settings and local logs according to
-your environment's policy.
+Use bounded inputs in shared environments. The gate checks fixed text patterns.
+It provides no sandbox for untrusted logs and no factuality guarantee.
 
 ## Supply chain
 
-- SBOM at `sbom.cdx.json` (CycloneDX 1.5).
-- Zero required Python runtime dependencies — the SBOM lists only the package
-  itself. Optional external tools and caller-supplied Router backends are outside
-  that dependency claim.
-
-## History
-
-No security vulnerabilities have been disclosed against this project.
+The wheel and source distribution have zero required Python runtime
+dependencies. The [CycloneDX SBOM](sbom.cdx.json) describes the package and
+its declared runtime dependencies. Host tools, optional Router providers,
+and build and development dependencies are outside its scope. Published files
+and attestations are available on [PyPI](https://pypi.org/project/hermeneutic/#files).
