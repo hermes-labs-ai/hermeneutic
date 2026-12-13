@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hermes-labs-ai/hermeneutic
-          ref: 87cdcc4930eb0ecd527457a70d1f887413c0c8c9
+          ref: 95a43e19ce63dd91e958290eb391fc67578d5fe4
           path: hermeneutic-release-check
           sparse-checkout: examples/support-agent-release
           persist-credentials: false
@@ -68,7 +68,7 @@ jobs:
 
       - name: Install hash-locked tools
         run: |
-          echo "ad6854f646b6759495b89504b1087ab321e7ff11cc23510c9e29127d56598073  hermeneutic-release-check/examples/support-agent-release/check_release.py" \
+          echo "b588ca9b6f2418a05418ad6834910e0e102234e4e204c8eb1f342ccab52dd83e  hermeneutic-release-check/examples/support-agent-release/check_release.py" \
             | sha256sum --check --strict
           python -I -m venv "$RUNNER_TEMP/release-check-venv"
           cat > "$RUNNER_TEMP/release-check-requirements.txt" <<'EOF'
@@ -151,6 +151,8 @@ jobs:
                   return "", []
               verdict = report.get("verdict") if report.get("verdict") in {"PASS", "REVIEW", "FAIL"} else ""
               findings = []
+              if report.get("not_inspected"):
+                  findings.append("Partial inspection")
               for finding in report.get("structural_findings") or []:
                   if not isinstance(finding, dict):
                       continue
