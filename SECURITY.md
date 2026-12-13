@@ -18,8 +18,8 @@ a [current security contact](https://hermes-labs.ai/.well-known/security.txt).
 
 ## Data and trust boundaries
 
-- The deterministic draft gate reads text from stdin or a file. Its structured
-  report omits matched text by default. Mining, inspection, harvesting, promotion,
+- The deterministic draft gate reads text from stdin or a file. The preview's
+  structured report omits matched text by default. Mining, inspection, harvesting, promotion,
   and offline keyword recall can read or emit excerpts of private session logs
   and correction corpora. Keep inputs and outputs in a directory you control.
 - Preview lesson memory uses an explicit local file. `learn` can store an
