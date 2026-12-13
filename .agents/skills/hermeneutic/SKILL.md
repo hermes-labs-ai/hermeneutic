@@ -12,7 +12,7 @@ Install the stable CLI in a virtual environment:
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install 'hermeneutic==0.1.15'
+python -m pip install 'hermeneutic==0.1.17'
 ```
 
 ## Check a draft before sending
