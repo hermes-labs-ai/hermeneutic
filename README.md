@@ -36,7 +36,7 @@ hermeneutic recall 'Prepare a widget service release and summarize the verificat
 The scripted agent initially claims release verification. The user corrects it
 and the agent acknowledges checks have not run. The later task retrieves
 `triple-id-1`: the original correction, its prompt and session/timestamp
-provenance. The [five-minute guide](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/docs/correction-memory-demo.md) shows inspection,
+provenance. The [five-minute guide](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.17/docs/correction-memory-demo.md) shows inspection,
 optional embeddings and the real internal example separately.
 
 The default is transparent keyword search over saved prompts and corrections.
@@ -183,6 +183,6 @@ Use the standalone CLI in any workflow you control. The [integration guides](htt
 
 Hermeneutic's gate matches fixed English surface patterns and can miss a mistake or flag an innocent phrase. Correction retrieval depends on the history you supply and has not been shown to improve downstream outcomes across users. It is a way to surface previous guidance and scrutinize a draft, not a security boundary or a factuality guarantee.
 
-[Worked example](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/examples/before_after.md) · [Integration guides](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/integrations/README.md) · [Evaluation results](https://github.com/hermes-labs-ai/hermeneutic/tree/v0.1.15/evals) · [Privacy and security](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.17/SECURITY.md) · [Contributing](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/CONTRIBUTING.md) · [Changelog](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/CHANGELOG.md)
+[Worked example](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/examples/before_after.md) · [Integration guides](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/integrations/README.md) · [Evaluation results](https://github.com/hermes-labs-ai/hermeneutic/tree/v0.1.15/evals) · [Privacy and security](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.17/SECURITY.md) · [Contributing](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.15/CONTRIBUTING.md) · [Changelog](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.17/CHANGELOG.md)
 
 Apache-2.0. [Hermes Labs](https://hermes-labs.ai) builds agentic infrastructure for autonomous systems.
