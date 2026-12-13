@@ -120,7 +120,14 @@ def scan_instructions(instructions, content):
         ("REVIEW", 1): HOLD,
         ("FAIL", 1): HOLD,
     }
-    if report.get("input_error") or report.get("skipped"):
+    counts = report.get("inspected")
+    if (
+        report.get("input_error") or report.get("skipped")
+        or report.get("not_inspected") != []
+        or not isinstance(counts, dict)
+        or not all(type(n) is int and n >= 0 for n in counts.values())
+        or not any(counts.values())
+    ):
         return ERROR, evidence
     return expected.get((report.get("verdict"), exit_code), ERROR), evidence
 

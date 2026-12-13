@@ -28,6 +28,8 @@ To check a candidate from your own repo, pass the agent instruction file and a n
 | 1 | HOLD | LintLang found an issue at medium severity or higher, or Hermeneutic returned a blocking wording finding. Check the evidence and rerun after a revision. |
 | 2 | ERROR | Setup, input, or tool execution prevented a decision. Fix the error and rerun. |
 
+A partial instruction scan returns ERROR even when the inspected portion passes. Check `checks.instructions.report.not_inspected` in the local receipt for skipped content. Resolve the gap and run the check again. A missing coverage list or an empty inspection count also prevents a release decision.
+
 The four fixture pairings isolate each check.
 
 | Instructions | Draft | Result |

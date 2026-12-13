@@ -41,6 +41,29 @@ class ReleaseCheckTests(unittest.TestCase):
                 status, _ = release.scan_instructions(Path("AGENTS.md"), b"Return JSON.")
                 self.assertEqual(status, release.ERROR)
 
+    def test_empty_or_invalid_inspection_counts_cannot_pass(self):
+        for counts in (None, {}, {"tools": 0}, {"tools": True}, {"tools": -1}, {"tools": "1"}):
+            report = {"verdict": "PASS", "inspected": counts, "not_inspected": []}
+            with self.subTest(counts=counts), patch.object(
+                release, "run_tool", return_value=(0, json.dumps([report]).encode(), b"")
+            ):
+                status, _ = release.scan_instructions(Path("AGENTS.md"), b"Return JSON.")
+                self.assertEqual(status, release.ERROR)
+
+    def test_partial_scan_blocks_release_despite_clean_draft(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "agent.json"
+            path.write_text('{"system_prompt": "Return JSON.", "tools": [{}]}', encoding="utf-8")
+            run = subprocess.run(
+                [sys.executable, "check_release.py", str(path), "fixtures/good/response.md"],
+                cwd=EXAMPLE, env=dict(os.environ), capture_output=True, check=False,
+            )
+        self.assertEqual(run.returncode, 2)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["status"], "ERROR")
+        self.assertEqual(report["checks"]["instructions"]["status"], "ERROR")
+        self.assertEqual(report["checks"]["draft"]["status"], "PASS")
+
     def test_snapshot_checks_original_draft_after_replacement(self):
         original = (EXAMPLE / "fixtures/bad/response.md").read_bytes()
         with tempfile.TemporaryDirectory() as folder:
