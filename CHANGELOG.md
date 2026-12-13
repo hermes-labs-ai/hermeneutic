@@ -6,6 +6,8 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ### Added
 
+- Reject incomplete instruction scans in the support-agent release example and reusable workflow.
+
 - Verify the Qwen Code installation from the stable tag and replay its Stop hook in a clean profile.
 
 - Check the OpenClaw install guide and reply handler against the stable wheel in CI.

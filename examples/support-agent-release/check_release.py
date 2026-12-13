@@ -13,7 +13,7 @@ from pathlib import Path
 
 PASS, HOLD, ERROR = "PASS", "HOLD", "ERROR"
 EXIT_CODES = {PASS: 0, HOLD: 1, ERROR: 2}
-PINS = {"lintlang": "0.9.0", "hermeneutic": "0.1.15", "PyYAML": "6.0.3"}
+PINS = {"lintlang": "0.10.0", "hermeneutic": "0.1.17", "PyYAML": "6.0.3"}
 TIMEOUT_SECONDS = 15
 MAX_INPUT_BYTES = 64 * 1024
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -120,7 +120,14 @@ def scan_instructions(instructions, content):
         ("REVIEW", 1): HOLD,
         ("FAIL", 1): HOLD,
     }
-    if report.get("input_error") or report.get("skipped"):
+    counts = report.get("inspected")
+    if (
+        report.get("input_error") or report.get("skipped")
+        or report.get("not_inspected") != []
+        or not isinstance(counts, dict)
+        or not all(type(n) is int and n >= 0 for n in counts.values())
+        or not any(counts.values())
+    ):
         return ERROR, evidence
     return expected.get((report.get("verdict"), exit_code), ERROR), evidence
 
