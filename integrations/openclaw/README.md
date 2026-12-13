@@ -14,7 +14,7 @@ OpenClaw Gateway's `PATH`, then link this plugin from an exact repository
 checkout:
 
 ```bash
-python3 -m pip install hermeneutic==0.1.12
+python3 -m pip install hermeneutic==0.1.17
 openclaw plugins install --link ./integrations/openclaw --force --accept-capabilities
 openclaw plugins enable hermeneutic
 ```
