@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -24,7 +26,7 @@ def test_cli_version(capsys):
         main(["--version"])
 
     assert exc_info.value.code == 0
-    assert capsys.readouterr().out == "hermeneutic 0.1.15\n"
+    assert capsys.readouterr().out == "hermeneutic 0.1.17\n"
 
 
 def test_cli_mine_writes_jsonl(tmp_path):
@@ -41,6 +43,25 @@ def test_cli_mine_writes_jsonl(tmp_path):
     assert len(lines) == 1
     rec = json.loads(lines[0])
     assert rec["session"] == "s1"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="checks POSIX file permissions")
+def test_cli_mine_creates_private_output(tmp_path):
+    _write_log(tmp_path / "synthetic.jsonl", [
+        ("assistant", "I used the sample defaults."),
+        ("user", "No, use the example configuration."),
+        ("assistant", "I will use the example configuration."),
+    ])
+    out = tmp_path / "private" / "triples.jsonl"
+    previous_umask = os.umask(0o022)
+    try:
+        assert main(["mine", str(tmp_path), "--out", str(out)]) == 0
+    finally:
+        os.umask(previous_umask)
+
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert stat.S_IMODE(out.parent.stat().st_mode) == 0o700
+    assert json.loads(out.read_text())["user_correction"] == "No, use the example configuration."
 
 
 def test_cli_gate_clean_returns_zero(capsys, tmp_path):

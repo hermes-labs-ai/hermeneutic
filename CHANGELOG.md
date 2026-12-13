@@ -4,6 +4,13 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+## [0.1.17] — 2026-12-12
+
+### Security
+
+- Request POSIX mode `0600` for newly created mining output and telemetry.
+  Records containing raw telemetry require a sink with private mode bits.
+
 ## [0.1.15] — 2026-10-20
 
 ### Changed

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from hermeneutic.triples import READERS, Triple, mine_dir
 
 
 def _open_out(path: str, mode: str = "w"):
-    """Open an --out target, creating missing parent directories.
+    """Open an --out target, creating new files with owner-only permissions.
 
     Returns ``None`` after printing a clean ``ERROR:`` line (matching the
     gate command's --draft handling) if --out names an existing directory
@@ -30,9 +31,9 @@ def _open_out(path: str, mode: str = "w"):
         return sys.stdout
     parent = Path(path).parent
     if parent and not parent.exists():
-        parent.mkdir(parents=True, exist_ok=True)
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        return open(path, mode, encoding="utf-8")
+        return open(path, mode, encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600))
     except IsADirectoryError:
         print(f"ERROR: --out is a directory, not a file: {path}", file=sys.stderr)
         return None
