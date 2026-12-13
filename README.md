@@ -42,7 +42,7 @@ python -m pip install hermeneutic==0.1.16a2
 ```
 
 The exact version pin selects this prerelease; no `--pre` flag is needed.
-Stable **0.1.15** remains available. The lesson workflow is a preview with
+The [stable release](https://pypi.org/project/hermeneutic/) is available separately. The lesson workflow is a preview with
 bounded synthetic host evidence, not a demonstrated general improvement.
 
 This packaged fictional episode needs no personal logs, model, account, or

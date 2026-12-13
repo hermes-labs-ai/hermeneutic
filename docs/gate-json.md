@@ -103,6 +103,7 @@ Consumers must handle `ERROR` before evaluating `should_block`.
 The Python API performs no telemetry I/O. The CLI preserves the existing opt-in
 `HERMENEUTIC_TELEMETRY` behavior: JSON mode does not enable a sink or raw context.
 If a caller has separately enabled `HERMENEUTIC_TELEMETRY_CONTEXT=raw`, that sink
-can retain draft windows even when stdout omits matched text. Review that setting
-when processing private drafts. Text-free reports still reveal rule types,
-language routing, and locations; they are data minimization, not anonymization.
+can retain draft windows even when stdout omits matched text. Text-free reports
+still reveal rule types, language routing, and locations. See the
+[security policy](../SECURITY.md) for file permissions and host-integration
+boundaries.

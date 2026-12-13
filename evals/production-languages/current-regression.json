@@ -34,7 +34,7 @@
     "src/hermeneutic/report.py": "5d59321aaefb40c32b7916ccfaeb08732ebacdeb6854bc9cd58a1f23e30d6601",
     "src/hermeneutic/response_gate.py": "54540caaa5a7b46861c779aa5498de9a4dc6166010ed4eaece73c87b19d1b79a",
     "src/hermeneutic/router.py": "a1d7deff2cfd34f25c374ebaecc6f47a77b967220434cb9037b95d08ce482e75",
-    "src/hermeneutic/telemetry.py": "ee7e987a1d8ed54ba3c0f1a1da7ee9f94fdada6b6439dee3e933a4fc5b9cbe68",
+    "src/hermeneutic/telemetry.py": "3a11bf811911f51377109f2791ea06147fc16292a9c5bce37de408df7baf6f05",
     "src/hermeneutic/triples.py": "df635b04eed6c237f93cfc5f85baed177a0628965fda6dd9824ac3bcee5be5a1",
     "evals/production-languages/run.py": "0a87f7d6569687b0c4467311fe484da80da96ec5c8a1320923bdd767ceebe73a",
     "integrations/gemini-cli/hermeneutic_after_agent.py": "05c09b677dad14e097ea9b04f7fba54fddc8597644df0c5de1c734d5990485a1",

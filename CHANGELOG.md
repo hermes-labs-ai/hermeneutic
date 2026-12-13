@@ -9,6 +9,11 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 - An editable marimo notebook for checking fictional release updates with the
   stable English draft gate. It includes a claim that passes without evidence.
 
+### Security
+
+- Request POSIX mode `0600` for new telemetry sinks and skip raw records
+  when the configured sink fails permission checks.
+
 ## [0.1.16a2] — 2026-10-20
 
 ### Added
