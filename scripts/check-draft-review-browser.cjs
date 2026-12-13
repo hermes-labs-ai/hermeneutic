@@ -54,7 +54,7 @@ async function verify(page, url, method) {
 
 (async () => {
   const [url] = process.argv.slice(2);
-  assert.ok(url, 'Usage: node reproduce.cjs <notebook URL>');
+  assert.ok(url, 'Usage: node scripts/check-draft-review-browser.cjs <notebook URL>');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
   try {
     for (const method of ['replacement', 'keyboard']) {
