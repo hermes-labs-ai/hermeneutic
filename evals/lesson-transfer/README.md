@@ -23,25 +23,20 @@ agent must check whether context applies, including the current instruction's
 narrower constraints.
 
 For the current checkout, run `python scripts/check-lesson-demo.py --current-regression`
-after installing the package. This offline check uses the exposed cases and verifies
-the installed CLI, miner and lesson module against the checkout. Its receipt has stage
-`current_source_regression`. Keep it outside the frozen evaluation directory.
-
-To replay the historical mechanics, use the exact package pinned in the protocol.
-The original source hashes still apply to this command:
-
-```bash
-python scripts/check-lesson-demo.py --python /path/to/wheel-venv/bin/python \
-  --receipt evals/lesson-transfer/deterministic-results.json
-```
+after installing the package. This offline check verifies the installed CLI,
+miner and lesson module against the checkout on exposed cases. Both candidate
+paths use disposable test keys in fresh stores and require OpenSSH signing
+support (`ssh-keygen -Y`, with `/usr/bin/ssh-keygen` for verification). This
+simulates reviewer authorization without measuring human judgment. Keep any
+`current_source_regression` receipt outside the frozen evaluation directory.
 
 The default runs the installed package under isolated Python. Use `--python`
-for a fresh wheel environment; `--source` explicitly selects the checkout.
-Export the same public dishes task for another host:
+for a fresh wheel environment or `--source` to select the checkout.
+Export the same public dishes task for another host with these commands.
 
 ```bash
-python scripts/check-lesson-demo.py --emit-demo-prompt without_memory
-python scripts/check-lesson-demo.py --emit-demo-prompt with_memory
+python scripts/check-lesson-demo.py --current-regression --emit-demo-prompt without_memory
+python scripts/check-lesson-demo.py --current-regression --emit-demo-prompt with_memory
 ```
 
 The output schema is `ACTION_SCHEMA` in the script. Its `selected_ids` is the
@@ -49,6 +44,19 @@ agent's synthetic action plan. `memory_checks` records attributed applicability
 reasoning; `explanation` explains the selected action. Choosing a lesson ID
 without selecting the required objects does not count as task completion.
 
+## Historical replay
+
+Use the runner and package from [v0.1.16a2](https://github.com/hermes-labs-ai/hermeneutic/tree/4e445134abb0c22d464a46a8b821305d539bf5b6)
+together for the historical mechanics. The frozen package predates signed
+review. In that checkout, replay the original protocol with its source hashes
+and save results outside the repository.
+
+```bash
+python scripts/check-lesson-demo.py --python /path/to/wheel-venv/bin/python \
+  --receipt /path/outside/repository/deterministic-results.json
+```
+
+The live commands below describe the original runs with that historical runner.
 The opt-in fresh Codex comparison uses a new ephemeral CLI invocation for each
 condition, with the same task and world in a pair. Only the supplied correction
 context changes. Each condition uses a separate empty temporary directory, so
@@ -60,9 +68,9 @@ fixture, lesson, WHEN, or implementation changes.
 
 ```bash
 python scripts/check-lesson-demo.py --python /path/to/wheel-venv/bin/python \
-  --receipt evals/lesson-transfer/deterministic-results.json \
+  --receipt /path/outside/repository/deterministic-results.json \
   --live-agents --live-public-demo \
-  --live-receipt evals/lesson-transfer/fresh-agent-results.json
+  --live-receipt /path/outside/repository/fresh-agent-results.json
 ```
 
 The additional public dishes pair writes `public-dishes-agent-results.json`
@@ -143,9 +151,9 @@ candidate followed by confirmation, with no rewritten lesson or WHEN examples.
 ```bash
 python scripts/check-lesson-demo.py --python /path/to/wheel-venv/bin/python \
   --counterfactual \
-  --receipt evals/lesson-transfer/counterfactual-mechanics-results.json \
+  --receipt /path/outside/repository/counterfactual-mechanics-results.json \
   --live-agents \
-  --live-receipt evals/lesson-transfer/counterfactual-agent-results.json \
+  --live-receipt /path/outside/repository/counterfactual-agent-results.json \
   --event-dir /path/outside/repository/agent-events
 ```
 

@@ -2,7 +2,7 @@
 
 # Hermeneutic
 
-<img src="https://raw.githubusercontent.com/hermes-labs-ai/hermeneutic/v0.1.16a2/assets/hermeneutic-banner.jpg" alt="Hermeneutic — understanding in between" width="900" />
+<img src="https://raw.githubusercontent.com/hermes-labs-ai/hermeneutic/v0.1.18a1/assets/hermeneutic-banner.jpg" alt="Hermeneutic — understanding in between" width="900" />
 
 **Carry the meaning of a correction into the next task.**
 
@@ -20,31 +20,32 @@ fresh agent receives “wash the dishes after supper.” You should not have to
 teach the same scope correction again.
 
 Hermeneutic derives a reviewable lesson candidate from the original correction
-and instruction. Inspect that attributed source and confirm it for the project's
+and instruction. A human reviewer signs the candidate for the project's
 scope. A fresh agent can then retrieve it for a later instruction, check whether
 it applies, and change the relevant action. The current instruction controls
 when it conflicts with historical context.
 
 By default, Hermeneutic copies the correction into a candidate without using
-a model to write a rule. On current `main`, if the miner clipped the correction,
-review the full source and supply an explicit interpretation. A missing ending
-could change when the lesson applies. See [excerpt limits and compatibility](docs/lesson-memory.md#bounds-and-local-storage).
+a model to write a rule. A missing ending could change when the lesson
+applies. Clipped corrections and old excerpts of uncertain length stay out of
+lesson context, even with an explicit interpretation. See [excerpt limits and compatibility](docs/lesson-memory.md#bounds-and-local-storage).
 
 | Task | Release and first check | Repeat |
 | --- | --- | --- |
-| Carry a correction into another session | [Preview 0.1.16a2](#try-correction-memory) · inspect and confirm a fictional lesson | [Check its scope in a fresh session](#use-it-in-a-fresh-agent-session) |
+| Carry a correction into another session | [Preview 0.1.18a1](#try-correction-memory) · inspect and confirm a fictional lesson | [Check its scope in a fresh session](#use-it-in-a-fresh-agent-session) |
 | Review a draft for unsupported certainty | [Stable 0.1.17](#try-the-gate) · compare a risky claim with a neutral draft | Run the gate before sending each draft |
 
 Use a separate Python environment for each release. The gate checks wording. Only the preview workflow below derives and confirms lessons.
 
 ## Try correction memory
 
-Requires Python 3.10+. Install preview **0.1.16a2**:
+Install preview **0.1.18a1** with Python 3.10+. Approval also requires
+OpenSSH `ssh-keygen` with `-Y sign` and `-Y verify` support.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install hermeneutic==0.1.16a2
+python -m pip install hermeneutic==0.1.18a1
 ```
 
 The exact version pin selects this prerelease; no `--pre` flag is needed.
@@ -73,12 +74,27 @@ context until confirmed.
 
 In `lessons`, check that the candidate's `status` is `candidate`, its `scope`
 is `home/kitchen`, and `provenance.episode.user_correction` mentions the dirty
-plates on the table. Then confirm the ID for this packaged example. For your
-own corrections, use the `id` of the candidate you inspected:
+plates on the table. For **this fictional demo only**, run the following
+as the reviewer in a private shell. Choose a passphrase when prompted.
+For a real deployment, [separate the reviewer from the agent](docs/lesson-memory.md#reviewer-setup)
+and keep the key outside the host.
 
 ```sh
+ssh-keygen -t ed25519 -f "$demo_dir/demo-key"
+printf 'reviewer %s\n' "$(cat "$demo_dir/demo-key.pub")" > "$demo_dir/lessons.json.reviewers"
+hermeneutic review lesson-6623732f3fb451793386613d \
+  --memory "$demo_dir/lessons.json" > "$demo_dir/request"
+python -m json.tool "$demo_dir/request"
+```
+
+Check the proposed action, memory path, scope, lesson, task cue and source.
+If you approve, sign the original request file and apply the signature.
+Use the ID from `lessons` for any other example.
+
+```sh
+ssh-keygen -Y sign -n hermeneutic -f "$demo_dir/demo-key" "$demo_dir/request"
 hermeneutic confirm lesson-6623732f3fb451793386613d \
-  --memory "$demo_dir/lessons.json" >/dev/null &&
+  --signature "$demo_dir/request.sig" --memory "$demo_dir/lessons.json" >/dev/null &&
   hermeneutic context 'Wash the dishes after supper.' --scope home/kitchen \
     --memory "$demo_dir/lessons.json" | python -m json.tool
 ```
@@ -96,8 +112,8 @@ comparison, false-transfer checks, and revocation.
 The default selector uses conservative lexical overlap with the source
 instruction, not arbitrary paraphrase understanding. For example, “wash up
 after supper” can abstain without an explicit host-supplied cue. The host can
-supply a richer interpretation and examples with `--lesson` and `--when`, but
-that is an optional interpretation step. Sparse cues can return a `weak_match`
+propose a richer interpretation and examples with `--lesson` and `--when`.
+These candidates also require signed approval. Sparse cues can return a `weak_match`
 that needs particular scrutiny. A matching cue is still only a candidate for
 applicability. For a standing instruction that needs no
 provenance, a maintained AGENTS.md rule can be simpler.
@@ -108,8 +124,8 @@ The host owns the loop from a correction to changed behavior:
 
 1. Preserve the original episode with `mine` or another supported source.
 2. Call `learn` with its evidence ID and integration-owned project scope.
-   Inspect the source-derived candidate, then confirm it. Optional explicit
-   interpretation is available when the source needs clarification.
+   Have a human reviewer inspect and sign the proposal. The trusted host
+   applies the signature. Supplying `--lesson` still requires signed approval.
 3. Before a later task, call `context` with the new instruction and the same
    project scope. Supply that context to the fresh agent.
 4. Have the agent check the source and applicability, then act under the current
@@ -124,10 +140,12 @@ run `hermeneutic context '<current instruction>' --scope <project> --memory
 lesson itself. No automatic global host hook is installed.
 
 Use `hermeneutic lessons --memory /private/lessons.json` to inspect saved lessons,
-`hermeneutic revoke LESSON-ID --memory /private/lessons.json` to retire one, and
-`context ... --disabled` for a no-memory comparison. See the
+`hermeneutic revoke LESSON-ID --memory /private/lessons.json` to retire a
+value in that scope, and `context ... --disabled` for a no-memory comparison. See the
 [lesson-memory contract](docs/lesson-memory.md) for the Python API, matching,
-provenance, limits, and failure behavior.
+provenance, limits, and failure behavior. The
+[Atlas replay](docs/atlas-reassessment.md) compares approval, revocation
+and incomplete-source handling against two earlier revisions.
 
 The initial [frozen Codex comparison](evals/lesson-transfer/fresh-agent-results.json)
 completed its positive tasks 3/3 with memory and 3/3 without it: no measured

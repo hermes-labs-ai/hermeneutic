@@ -110,6 +110,9 @@ def test_synthetic_deterministic_cli_mechanics_and_receipt(tmp_path):
     parsed = json.loads(receipt.read_text())
     assert parsed["stage"] == "current_source_regression"
     assert parsed["checks"]["evaluated_core_matches_checkout"]
+    assert parsed["checks"]["unsigned_confirmation_rejected"]
+    assert parsed["checks"]["explicit_interpretation_requires_review"]
+    assert parsed["checks"]["signed_interpretation_active"]
     assert "evaluated_core_matches_source_freeze" not in parsed["checks"]
     assert parsed["passed"] is True
     assert all(parsed["checks"].values())

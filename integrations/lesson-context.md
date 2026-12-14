@@ -1,6 +1,6 @@
 # Explicit lesson context in an agent host
 
-This 0.1.16a2 preview uses the same local commands in Codex, Claude Code, or
+This 0.1.18a1 preview uses the same local commands in Codex, Claude Code, or
 Hermes Agent. This recipe
 needs no host plugin or automatic prompt hook. It needs an installed host with
 shell-tool access, a Hermeneutic executable, and permission to read its private
@@ -11,9 +11,13 @@ lesson memory and act on the target task.
 Preserve the correction episode, then call `learn` with its evidence ID and
 integration-owned project scope. Without `--lesson` or `--when`, it derives a
 verbatim source-correction candidate and uses the original instruction as a
-lexical cue. Inspect it with `lessons`, then use `confirm LESSON-ID` to enable
-context. The correction does not need to be rewritten into a second rule.
-The [dishes walkthrough](../docs/correction-memory-demo.md) is complete.
+lexical cue. A human reviewer inspects and signs the request. A trusted host
+applies the signature with `confirm`. This also applies to host interpretations.
+Keep the signing key and SSH agent socket inaccessible to autonomous callers.
+Protect the store, reviewer policy and their parent directories from writes
+by the agent. If the agent cannot read the private store directly, supply
+`render_context` output from the host. See [reviewer setup](../docs/lesson-memory.md#reviewer-setup)
+and the [dishes walkthrough](../docs/correction-memory-demo.md).
 
 A host can optionally supply explicit interpretation and applicability examples
 when the source needs clarification. That is host work; the package does not

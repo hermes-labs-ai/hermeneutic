@@ -137,3 +137,53 @@ def test_codex_reader_parses_rollout_schema(tmp_path):
         ("user", "fix the login bug", "2026-07-08T00:00:01Z"),
         ("assistant", "Done — fixed all 3 bugs.", "2026-07-08T00:00:03Z"),
     ]
+
+
+@pytest.mark.parametrize("fmt", ["claude-code", "codex", "openai"])
+@pytest.mark.parametrize("content", [b'"No, bad \xff bytes"', b'"No, original", "content":"No, substitute"'])
+def test_invalid_or_ambiguous_source_is_never_mined_as_verbatim(tmp_path, fmt, content):
+    path = tmp_path / "session.jsonl"
+    if fmt == "openai":
+        path.write_bytes(b'[{"role":"assistant","content":"draft"},{"role":"user","content":' + content + b'}]')
+    elif fmt == "codex":
+        path.write_bytes(
+            b'{"type":"response_item","payload":{"type":"message","role":"assistant","content":"draft"}}\n'
+            b'{"type":"response_item","payload":{"type":"message","role":"user","content":' + content + b'}}'
+        )
+    else:
+        path.write_bytes(
+            b'{"type":"assistant","message":{"content":"draft"}}\n'
+            b'{"type":"user","message":{"content":' + content + b'}}'
+        )
+    assert mine_file(path, fmt=fmt) == []
+    path.write_bytes(path.read_bytes().replace(content, b'"No, valid"'))
+    assert [row.user_correction for row in mine_file(path, fmt=fmt)] == ["No, valid"]
+
+
+@pytest.mark.parametrize("tail", [{"type": "image"}, {"type": "text", "text": None}, "except on Fridays"])
+def test_partial_user_turn_never_becomes_a_complete_correction(tmp_path, tail):
+    from hermeneutic.harvest import harvest_file
+
+    path = tmp_path / "session.json"
+    blocks = [{"type": "text", "text": "No, use the official feed."}, tail]
+    turns = [{"role": "assistant", "content": "I used the mirror."}, {"role": "user", "content": blocks}]
+    path.write_text(json.dumps(turns))
+    assert not mine_file(path, fmt="openai")
+    assert not harvest_file(path, fmt="openai")
+    blocks[1] = {"type": "input_text", "text": "Except on Fridays."}
+    path.write_text(json.dumps(turns))
+    assert mine_file(path, fmt="openai")[0].user_correction.endswith("Except on Fridays.")
+
+
+@pytest.mark.parametrize("gap", [b"bad JSON", b'{"type":"user","message":{"content":"No, \\ud83d"}}'])
+def test_never_pair_across_unreadable_turn(tmp_path, gap):
+    from hermeneutic.harvest import harvest_file
+
+    path = tmp_path / "gap.jsonl"
+    _write_claude_log(path, [("assistant", "First draft."), ("user", "No, unmatched."),
+                             ("assistant", "Second draft."), ("user", "No, valid.")])
+    rows = path.read_bytes().splitlines()
+    rows.insert(1, gap)
+    path.write_bytes(b"\n".join(rows))
+    assert [r.user_correction for r in mine_file(path)] == ["No, valid."]
+    assert [r.user_reaction for r in harvest_file(path)] == ["No, valid."]

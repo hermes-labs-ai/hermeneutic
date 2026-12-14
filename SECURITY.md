@@ -3,7 +3,7 @@
 ## Supported releases
 
 Security fixes target the latest stable release. Users of the
-opt-in 0.1.16a2 preview can report issues through the same channel. See the
+opt-in 0.1.18a1 preview can report issues through the same channel. See the
 [release history](https://github.com/hermes-labs-ai/hermeneutic/releases) for
 current release and preview status.
 
@@ -25,8 +25,13 @@ a [current security contact](https://hermes-labs.ai/.well-known/security.txt).
 - Preview lesson memory uses an explicit local file. `learn` can store an
   original correction verbatim with attributed source evidence. `context`
   emits bounded, confirmed lessons for one exact scope. `revoke` disables
-  a lesson and retains its evidence. A host that includes this output in
-  prompts can expose it to its configured provider or retain it in transcripts.
+  a lesson and retains its evidence. Protect the store, its directory and
+  its reviewer policy from replacement or rollback. A signature proves
+  use of an authorized key. For human approval, keep the private key
+  and signing agent inaccessible to autonomous processes and inspect
+  the [review request](docs/lesson-memory.md) before signing.
+  Inserting retrieved lessons into prompts can expose them to the host's
+  configured provider or retain them in transcripts.
   Check relevance and authorization before passing retrieved text along.
 - Compile, indexing, and semantic or hybrid recall can send prompt or original
   instruction text to Ollama over HTTP. The CLI's endpoint is

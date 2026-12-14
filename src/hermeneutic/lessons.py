@@ -10,6 +10,9 @@ import json
 import os
 import re
 import stat
+import subprocess
+import tempfile
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -160,12 +163,14 @@ def _lesson_id(record: dict) -> str:
 
 def _validate_record(record) -> None:
     expected = {"id", "version", "status", "interpretation", "scope", "lesson", "when", "provenance"}
-    if not isinstance(record, dict) or set(record) != expected:
+    if not isinstance(record, dict) or set(record) - {"reinstated"} != expected:
         raise LessonMemoryError("invalid lesson schema")
     if type(record["version"]) is not int or record["version"] != 1:
         raise LessonMemoryError("unsupported lesson version")
     if record["status"] not in ("candidate", "active", "revoked"):
         raise LessonMemoryError("invalid lesson status")
+    if "reinstated" in record and (record["reinstated"] is not True or record["status"] != "active"):
+        raise LessonMemoryError("invalid reinstatement")
     if record["interpretation"] not in ("host_supplied", "source_verbatim"):
         raise LessonMemoryError("invalid interpretation attribution")
     _scope(record["scope"])
@@ -204,7 +209,7 @@ def _validate_record(record) -> None:
             raise LessonMemoryError("inconsistent correction length in provenance")
     if (record["interpretation"] == "source_verbatim" and record["status"] == "active"
             and truncated["user_correction"]):
-        raise LessonMemoryError("truncated source correction requires an explicit host interpretation")
+        raise LessonMemoryError("truncated source correction requires complete evidence")
     if record["id"] != _lesson_id(record):
         raise LessonMemoryError("lesson identity mismatch")
 
@@ -228,6 +233,15 @@ def _load_at(directory: int, name: str):
         if record["id"] in ids:
             raise LessonMemoryError("duplicate lesson identity")
         ids.add(record["id"])
+    # Quarantine ambiguous historical activations and pre-existing duplicates.
+    # Never discard the underlying evidence or change a content ID.
+    rejected = {_value(row) for row in store["lessons"] if _refused(row)}
+    for row in store["lessons"]:
+        if row["status"] == "active":
+            if _value(row) in rejected and not row.get("reinstated"):
+                row["status"] = "revoked"
+            elif _incomplete(row):
+                row["status"] = "revoked" if row.pop("reinstated", False) else "candidate"
     return store, token
 
 
@@ -327,7 +341,7 @@ def _provenance(triples: str | Path, evidence: str, *, verbatim: bool) -> dict:
                 raise LessonMemoryError("selected episode has no explicit correction")
             # Older miners left no way to distinguish an exact fit from a clipped prefix.
             if verbatim and source_length is None and len(episode["user_correction"]) == CORRECTION_CAP:
-                raise LessonMemoryError("unknown correction length: re-mine or supply an explicit interpretation")
+                raise LessonMemoryError("unknown correction length: re-mine from complete evidence")
             truncated = {key: len(episode[key]) > cap for key, cap in _EPISODE_CAPS.items()}
             if source_length is not None:
                 truncated["user_correction"] = source_length > CORRECTION_CAP
@@ -347,12 +361,7 @@ def _provenance(triples: str | Path, evidence: str, *, verbatim: bool) -> dict:
 
 def learn_lesson(*, triples: str | Path, evidence: str, scope: str, memory: str | Path,
                  lesson: str | None = None, when: list[str] | None = None) -> dict:
-    """Prepare a source-verbatim candidate or store a host-supplied interpretation.
-
-    Omitted interpretation preserves correction text as a candidate that needs
-    explicit confirmation. Omitted examples use the original prompt. This does
-    not synthesize meaning. Repeating a revoked lesson does not reactivate it.
-    """
+    """Propose either interpretation for review. Exact repeats preserve state."""
     scope = _scope(scope)
     provenance = _provenance(triples, evidence, verbatim=lesson is None)
     supplied = lesson is not None
@@ -367,7 +376,7 @@ def learn_lesson(*, triples: str | Path, evidence: str, scope: str, memory: str 
         raise LessonMemoryError("supply a bounded nonempty list of task examples")
     examples = [_text(example, "task example", MAX_WHEN_CHARS).strip() for example in when]
     record = {
-        "version": 1, "status": "active" if supplied else "candidate",
+        "version": 1, "status": "candidate",
         "interpretation": "host_supplied" if supplied else "source_verbatim",
         "scope": scope, "lesson": lesson, "when": examples, "provenance": provenance,
     }
@@ -465,43 +474,115 @@ def inspect_lessons(*, memory: str | Path, limit: int = 20) -> dict:
     return {"schema_version": 1, "total": len(records), "lessons": records[:limit]}
 
 
-def revoke_lesson(lesson_id: str, *, memory: str | Path) -> dict:
-    """Tombstone a lesson without removing its interpretation or evidence."""
+def _value(record: dict) -> tuple[str, str]:
+    """A refusal covers cosmetic variants, independent of evidence and cues."""
+    text = unicodedata.normalize("NFKC", record["lesson"]).casefold()
+    # Preserve mathematical symbols and signed/decimal quantities. Otherwise
+    # revoking "x < -1.5" could also suppress the correction "x > 15".
+    compact = "".join(text.split())
+    key = "".join(
+        c for i, c in enumerate(compact)
+        if c.isalnum() or unicodedata.category(c) == "Sm"
+        or (c in "-.," and compact[i + 1:i + 2].isdigit()
+            and (c == "-" or (i > 0 and compact[i - 1].isdigit())))
+    )
+    return record["scope"], key or text.strip()
+
+
+def _refused(record: dict) -> bool:
+    # Reinstatement makes one exception. It must not clear the value's history.
+    return record["status"] == "revoked" or record.get("reinstated", False)
+
+
+def _incomplete(record: dict) -> str | None:
+    source = record["provenance"]
+    if source["truncated"]["user_correction"]:
+        return "truncated source correction"
+    if "correction_source_length" not in source and len(source["episode"]["user_correction"]) == CORRECTION_CAP:
+        return "unknown correction length"
+    return None
+
+
+def _find(store: dict, lesson_id: str) -> dict:
     if not isinstance(lesson_id, str) or not re.fullmatch(r"lesson-[0-9a-f]{24}", lesson_id):
         raise LessonMemoryError("invalid lesson identifier")
+    for record in store["lessons"]:
+        if record["id"] == lesson_id:
+            return record
+    raise LessonMemoryError("lesson identifier does not resolve in this memory")
 
+
+def revoke_lesson(lesson_id: str, *, memory: str | Path) -> dict:
+    """Reject a scoped value, including existing variants, preserving evidence."""
     def change(store):
-        record = next((item for item in store["lessons"] if item["id"] == lesson_id), None)
-        if record is None:
-            raise LessonMemoryError("lesson identifier does not resolve in this memory")
-        if record["status"] == "revoked":
-            return record, False
-        record["status"] = "revoked"
-        return record, True
+        record = _find(store, lesson_id)
+        key = _value(record)
+        changed = False
+        for row in store["lessons"]:
+            if _value(row) == key and row["status"] != "revoked":
+                row["status"] = "revoked"
+                row.pop("reinstated", None)
+                changed = True
+        return record, changed
 
     return _update(memory, change)
 
 
-def confirm_lesson(lesson_id: str, *, memory: str | Path) -> dict:
-    """Activate an inspected candidate; revoked lessons cannot be reactivated."""
-    if not isinstance(lesson_id, str) or not re.fullmatch(r"lesson-[0-9a-f]{24}", lesson_id):
-        raise LessonMemoryError("invalid lesson identifier")
+def _request(store: dict, record: dict, memory: str | Path, reinstate: bool) -> bytes:
+    problem = _incomplete(record)
+    if problem:
+        raise LessonMemoryError(f"{problem}: supply complete evidence")
+    if record["status"] == "active":
+        raise LessonMemoryError("lesson is already active")
+    key = _value(record)
+    refused = [r["id"] for r in store["lessons"] if _refused(r) and _value(r) == key]
+    if reinstate is not bool(refused):
+        raise LessonMemoryError("revoked value requires explicit reinstatement" if refused else "value is not revoked")
+    return _json_bytes({
+        "action": "reinstate" if reinstate else "confirm", "record": record,
+        "memory": str(Path(memory).absolute()), "revision": store["revision"],
+        "store_sha256": _digest(_json_bytes(store)), "revoked_ids": refused,
+    }) + b"\n"
 
+
+def review_request(lesson_id: str, *, memory: str | Path, reinstate: bool = False) -> bytes:
+    """Return the exact bytes for independent inspection and detached signing."""
+    store = _load(memory)
+    return _request(store, _find(store, lesson_id), memory, reinstate)
+
+
+def _verify_review(memory: str | Path, request: bytes, signature: str | Path | None) -> None:
+    if signature is None:
+        raise LessonMemoryError("reviewer signature required")
+    # The consuming host controls this directory and signer list. Never accept
+    # a caller-selected verifier, identity, policy file or key on confirmation.
+    try:
+        policy = _read_file(f"{memory}.reviewers", 65536)
+        proof = _read_file(signature, 16384)
+        with tempfile.TemporaryDirectory() as temp:
+            signers, sig = Path(temp, "signers"), Path(temp, "proof")
+            signers.write_bytes(policy)
+            sig.write_bytes(proof)
+            subprocess.run(
+                ["/usr/bin/ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "reviewer",
+                 "-n", "hermeneutic", "-s", str(sig)],
+                input=request, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=10, check=True,
+            )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise LessonMemoryError("review verification failed; check signature, reviewers and OpenSSH") from exc
+
+
+def confirm_lesson(lesson_id: str, *, memory: str | Path, signature: str | Path | None = None,
+                   reinstate: bool = False) -> dict:
+    """Activate one exact reviewed interpretation under the memory update lock."""
     def change(store):
-        record = next((item for item in store["lessons"] if item["id"] == lesson_id), None)
-        if record is None:
-            raise LessonMemoryError("lesson identifier does not resolve in this memory")
-        if record["status"] == "revoked":
-            raise LessonMemoryError("revoked lessons cannot be confirmed; learn a new interpretation")
-        if record["interpretation"] == "source_verbatim" and record["provenance"]["truncated"]["user_correction"]:
-            raise LessonMemoryError("truncated source correction requires an explicit host interpretation")
-        if record["status"] == "active":
-            return record, False
-        provenance = record["provenance"]
-        if (record["interpretation"] == "source_verbatim" and "correction_source_length" not in provenance
-                and len(provenance["episode"]["user_correction"]) == CORRECTION_CAP):
-            raise LessonMemoryError("unknown correction length: re-mine or supply an explicit interpretation")
+        record = _find(store, lesson_id)
+        request = _request(store, record, memory, reinstate)
+        _verify_review(memory, request, signature)
         record["status"] = "active"
+        if reinstate:
+            record["reinstated"] = True
         return record, True
 
     return _update(memory, change)

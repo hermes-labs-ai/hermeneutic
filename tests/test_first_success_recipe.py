@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from hermeneutic import review_request
 from hermeneutic.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -199,7 +200,7 @@ def test_readme_pins_stable_gate_and_packaged_preview_separately():
         assert installs == [f"python -m pip install hermeneutic=={version}"]
 
 
-def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(capsys, tmp_path):
+def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(capsys, tmp_path, sign_review):
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     recipe = readme.split("## Try correction memory\n", 1)[1].split("\n## ", 1)[0]
     confirmation = re.search(r"^hermeneutic confirm (lesson-[0-9a-f]{24})\s", recipe, re.MULTILINE)
@@ -221,7 +222,15 @@ def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(caps
     assert candidate["status"] == "candidate"
     assert candidate["id"] == lesson_id
 
-    assert main(["confirm", lesson_id, *memory]) == 0
+    assert f"hermeneutic review {lesson_id}" in recipe
+    assert 'ssh-keygen -Y sign -n hermeneutic' in recipe
+    assert '--signature "$demo_dir/request.sig"' in recipe
+    assert main(["review", lesson_id, *memory]) == 0
+    request = capsys.readouterr().out
+    assert request.encode("ascii") == review_request(lesson_id, memory=demo_dir / "lessons.json")
+    assert request.endswith("\n") and json.loads(request)["record"] == candidate
+    signature = sign_review(demo_dir / "lessons.json", lesson_id)
+    assert main(["confirm", lesson_id, *memory, "--signature", str(signature)]) == 0
     capsys.readouterr()
     assert main(["context", "Wash the dishes after supper.", *scope, *memory]) == 0
     match, = json.loads(capsys.readouterr().out)["matches"]

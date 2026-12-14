@@ -15,17 +15,17 @@ and performs the task. A successful lookup alone proves none of that action.
 ## Five-minute lesson walkthrough
 
 This fictional dishes example uses no private data or model. Install Python
-3.10+ and the preview:
+3.10+, OpenSSH with `-Y sign` and `-Y verify`, and the preview.
 
 ```sh
 python3 -m venv .demo-venv
 . .demo-venv/bin/activate
-python -m pip install hermeneutic==0.1.16a2
+python -m pip install hermeneutic==0.1.18a1
 demo_dir="$(mktemp -d)"
 demo_dir="$(cd "$demo_dir" && pwd -P)"
 ```
 
-The exact pin selects the prerelease without `--pre`; stable 0.1.15 remains
+The exact pin selects the prerelease without `--pre`; stable 0.1.17 remains
 available. This walkthrough exercises preview mechanics. The host observations
 below are bounded synthetic evidence.
 
@@ -55,16 +55,31 @@ hermeneutic lessons --memory "$demo_dir/lessons.json"
 Inspect the source-derived candidate and the original episode. The record
 includes a stable lesson ID, scope, verbatim correction, original instruction
 cue, source snapshot, and fingerprints. Candidates are excluded from context
-until confirmed. Copy its printed ID into this command:
+until confirmed. For this fictional example, run the next steps as the
+reviewer. Choose a passphrase for the disposable key and replace `LESSON-ID`
+with the ID from `lessons`. For production use, [isolate the signing key and
+protect the policy and store](lesson-memory.md#reviewer-setup).
 
 ```sh
-hermeneutic confirm LESSON-ID --memory "$demo_dir/lessons.json"
+ssh-keygen -t ed25519 -f "$demo_dir/demo-key"
+printf 'reviewer %s\n' "$(cat "$demo_dir/demo-key.pub")" > "$demo_dir/lessons.json.reviewers"
+hermeneutic review LESSON-ID --memory "$demo_dir/lessons.json" > "$demo_dir/request"
+python -m json.tool "$demo_dir/request"
+```
+
+Check the proposed action, store, scope, lesson, cue and source. If you
+approve, sign the original request and apply the signature.
+
+```sh
+ssh-keygen -Y sign -n hermeneutic -f "$demo_dir/demo-key" "$demo_dir/request"
+hermeneutic confirm LESSON-ID --memory "$demo_dir/lessons.json" --signature "$demo_dir/request.sig"
 ```
 
 Confirmation means the source is suitable for consideration in this scope; it
 does not decide applicability to every later task. A host may optionally supply
 `--lesson` and `--when` when explicit interpretation or extra instruction cues
-are needed. That path is host-supplied meaning, not automatic model learning.
+are needed. This still requires a signed review. A clipped correction or an
+old excerpt of unknown length cannot authorize a lesson by either path.
 
 **Use the later instruction in a fresh invocation.** The human now says only
 “wash the dishes after supper.” They do not repeat the table-plates correction:
@@ -102,7 +117,9 @@ mechanics evidence, not evidence of successful agent transfer.
 
 **Retire a lesson.** Copy its stable ID from `lessons`, then run
 `hermeneutic revoke LESSON-ID --memory "$demo_dir/lessons.json"`. Revocation
-keeps its record for inspection and prevents it from contributing context.
+keeps its record for inspection and blocks cosmetic variants in the same
+scope. [Reinstatement](lesson-memory.md#revocation-and-reinstatement)
+requires a separate signed decision.
 The [lesson-memory contract](lesson-memory.md) specifies the Python API,
 matching limits, provenance fields, and failure behavior.
 
@@ -111,8 +128,8 @@ matching limits, provenance fields, and failure behavior.
 An owning project's AGENTS.md can tell a fresh agent to call `context` before
 acting and inspect returned evidence. Keep that standing instruction generic;
 if it repeats the table-plates lesson, the test no longer demonstrates retained
-correction meaning. The integration chooses the scope. The host inspects and
-confirms source candidates, optionally supplies interpretation where needed,
+correction meaning. The integration chooses the scope. A human reviewer signs approvals.
+The trusted host applies signatures, optionally proposes interpretations,
 provides context during the later task, and checks whether the action changed
 appropriately. No automatic prompt hook is installed by this workflow.
 
@@ -158,7 +175,7 @@ Install the release in a fresh Python environment (Python 3.10+):
 ```sh
 python3 -m venv .demo-venv
 . .demo-venv/bin/activate
-python -m pip install 'hermeneutic==0.1.16a2'
+python -m pip install 'hermeneutic==0.1.18a1'
 demo_dir="$(mktemp -d)"
 demo_dir="$(cd "$demo_dir" && pwd -P)"
 export HERMENEUTIC_HOME="$demo_dir/memory"

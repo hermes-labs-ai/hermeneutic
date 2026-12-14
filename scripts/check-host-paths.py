@@ -30,7 +30,7 @@ def main():
         "schema_version": 1, "synthetic": True, "host": args.host,
         "classification": "Public design trial, not held-out validation or user research.",
         "delivery": "Explicit installed CLI context supplied in a fresh host prompt; no automatic hook.",
-        "interpretation": "Confirmed verbatim source correction, no reauthored rule or WHEN cues.",
+        "interpretation": "Verbatim source correction signed with a disposable fixture key.",
         "later_instruction": "Wash the dishes after supper.",
         "runs": {},
     }
@@ -46,10 +46,11 @@ def main():
         corpus = workspace / "triples.jsonl"
         command("mine", str(workspace / "sessions"), "--format", "openai", "--glob", "*.json",
                 "--out", str(corpus))
-        memory = workspace / "lessons.json"
+        store = runner.SyntheticStore(workspace)
+        memory = store.memory
         learned = json.loads(command("learn", "--triples", str(corpus), "--evidence", "triple-id-1",
                                      "--scope", design["teaching"]["scope"], "--memory", str(memory)))["lesson"]
-        command("confirm", learned["id"], "--memory", str(memory))
+        store.confirm(learned["id"])
         context = json.loads(command("context", result["later_instruction"], "--scope",
                                      design["teaching"]["scope"], "--memory", str(memory)))
         result["context"] = context

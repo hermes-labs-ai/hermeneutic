@@ -4,17 +4,32 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+## [0.1.18a1] — 2026-12-14
+
+### Changed
+
+- `learn` now stages candidates even with `--lesson`. When migrating from
+  0.1.16a2, use [signed review](docs/lesson-memory.md) before activation.
+  Keep the reviewer's signing key outside the agent's reach.
+- Revoking a value blocks matching normalized text in the same scope
+  across corpus edits, changed task cues and re-mining. Reinstatement
+  requires a separate review decision.
+
 ### Fixed
 
-- Preserve correction length through mining and queue promotion. A clipped
-  excerpt cannot be newly confirmed as a verbatim lesson. Existing active lessons
-  stay unchanged. Older strict readers reject files with the new field. Thanks to the
-  [Agent Memory Atlas review](https://neoneye.github.io/agent-memory-atlas/systems/hermeneutic/)
-  for tracing the gap.
+- Preserve correction length through mining and queue promotion. Exclude
+  clipped and ambiguous legacy excerpts from lesson activation, lesson
+  recall and compile. Re-mine from complete sources. Older strict readers
+  reject files with the new field. Thanks to the
+  [Agent Memory Atlas review](https://github.com/neoneye/agent-memory-atlas/commit/1dad48714afa67f41d04adeefa9e5cc5cb436522)
+  for tracing the gaps. See the [replay](docs/atlas-reassessment.md).
 
 ### Added
 
-- Reject incomplete instruction scans in the support-agent release example and reusable workflow.
+- Run the support-agent release check as a reusable GitHub workflow. The
+  example and workflow reject incomplete instruction scans.
+- Follow the packaged correction-memory example through signed review and
+  verify the attributed match in the CLI output.
 
 - Verify the Qwen Code installation from the stable tag and replay its Stop hook in a clean profile.
 
@@ -30,6 +45,13 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 - Request POSIX mode `0600` for new telemetry sinks and skip raw records
   when the configured sink fails permission checks.
+
+## [0.1.17] — 2026-12-12
+
+### Security
+
+- Request POSIX mode `0600` for newly created mining output and telemetry.
+  Records containing raw telemetry require a sink with private mode bits.
 
 ## [0.1.16a2] — 2026-10-20
 
@@ -59,20 +81,6 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 - Lead with interpreted correction transfer and publish an evidence-ordered
   roadmap. The separate recall experiment in PR #63 and GitHub Action expansion
   remain outside this release.
-
-## [Unreleased]
-
-### Added
-
-- A reusable GitHub workflow runs the support-agent release example on pull
-  requests in other repositories. It uses the existing runner at a pinned
-  commit and hash-locked LintLang 0.9.0 and Hermeneutic 0.1.15 wheels, and keeps
-  tool diagnostics out of logs unless the caller uploads the receipt.
-
-### Documentation
-
-- Make the correction-memory quickstart runnable with the packaged lesson ID
-  and show how to recognize the attributed match in the CLI output.
 
 ## [0.1.16a1] — Candidate, unreleased
 
