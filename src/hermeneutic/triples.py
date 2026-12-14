@@ -155,6 +155,7 @@ class ClaudeCodeReader(LogReader):
                 continue
             msg = d.get("content") or d.get("message") or {}
             if not isinstance(msg, dict):
+                yield "gap", "", ""
                 continue
             text = _extract_text(msg.get("content", ""), user=role == "user")
             yield _turn(role, text, d.get("timestamp", ""))
@@ -178,7 +179,8 @@ class OpenAIReader(LogReader):
         if not isinstance(msgs, list):
             return
         for m in msgs:
-            if not isinstance(m, dict):
+            if not isinstance(m, dict) or not isinstance(m.get("role"), str):
+                yield "gap", "", ""
                 continue
             role = m.get("role")
             if role not in ("user", "assistant"):
@@ -207,8 +209,11 @@ class CodexReader(LogReader):
                 continue
             if d.get("type") != "response_item":
                 continue
-            p = d.get("payload") or {}
-            if not isinstance(p, dict) or p.get("type") != "message":
+            p = d.get("payload")
+            if not isinstance(p, dict) or not isinstance(p.get("type"), str):
+                yield "gap", "", ""
+                continue
+            if p.get("type") != "message":
                 continue
             role = p.get("role")
             if role not in ("user", "assistant"):

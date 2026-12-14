@@ -187,3 +187,24 @@ def test_never_pair_across_unreadable_turn(tmp_path, gap):
     path.write_bytes(b"\n".join(rows))
     assert [r.user_correction for r in mine_file(path)] == ["No, valid."]
     assert [r.user_reaction for r in harvest_file(path)] == ["No, valid."]
+
+
+@pytest.mark.parametrize("fmt", ["claude-code", "openai", "codex"])
+def test_malformed_message_envelope_interrupts_pairing(tmp_path, fmt):
+    from hermeneutic.harvest import harvest_file
+
+    path = tmp_path / "messages"
+    draft = {"role": "assistant", "content": "Earlier draft."}
+    correction = {"role": "user", "content": "No, change the latest draft."}
+    if fmt == "openai":
+        path.write_text(json.dumps([draft, "malformed", correction]))
+    else:
+        if fmt == "codex":
+            items = [dict(type="message", **draft), "malformed", dict(type="message", **correction)]
+            rows = [{"type": "response_item", "payload": item} for item in items]
+        else:
+            rows = [{"type": "assistant", "message": draft}, {"type": "assistant", "message": "malformed"},
+                    {"type": "user", "message": correction}]
+        path.write_text("\n".join(map(json.dumps, rows)))
+    assert not mine_file(path, fmt=fmt)
+    assert not harvest_file(path, fmt=fmt)
