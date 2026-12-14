@@ -178,6 +178,7 @@ def package_identity(workspace: Path) -> dict:
     identity_code = (
         "import json,hashlib,pathlib,hermeneutic,hermeneutic.lessons,hermeneutic.cli; "
         "print(json.dumps({'version':hermeneutic.__version__,'package_path':hermeneutic.__file__,"
+        "'triples_sha256':hashlib.sha256(pathlib.Path(hermeneutic.triples.__file__).read_bytes()).hexdigest(),"
         "'lessons_sha256':hashlib.sha256(pathlib.Path(hermeneutic.lessons.__file__).read_bytes()).hexdigest(),"
         "'cli_sha256':hashlib.sha256(pathlib.Path(hermeneutic.cli.__file__).read_bytes()).hexdigest()}))"
     )
@@ -195,7 +196,9 @@ def package_identity(workspace: Path) -> dict:
     return json.loads(identity_result.stdout)
 
 
-def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -> tuple[dict, dict, dict]:
+def deterministic(
+    workspace: Path, design: dict, frozen: dict, protocol: dict, *, current_regression: bool = False,
+) -> tuple[dict, dict, dict]:
     checks: dict[str, bool] = {}
     candidate_memory = workspace / "source-candidate.json"
     candidate, _ = teach(
@@ -318,14 +321,21 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
         checks[f"frozen_retrieval:{case['id']}"] = matching == expected_match
     source_paths = [ROOT / "src/hermeneutic/cli.py", ROOT / "src/hermeneutic/lessons.py"]
     identity = package_identity(workspace)
-    checks["evaluated_core_matches_source_freeze"] = (
-        identity["lessons_sha256"] == protocol["core_source_freeze"]["lessons_sha256"]
-        and identity["cli_sha256"] == protocol["core_source_freeze"]["cli_sha256"]
-    )
+    if current_regression:
+        # Exercise the exposed cases against today's checkout without rebinding the frozen evaluation.
+        source_paths.append(ROOT / "src/hermeneutic/triples.py")
+        checks["evaluated_core_matches_checkout"] = all(
+            identity[f"{path.stem}_sha256"] == digest(path) for path in source_paths
+        )
+    else:
+        checks["evaluated_core_matches_source_freeze"] = (
+            identity["lessons_sha256"] == protocol["core_source_freeze"]["lessons_sha256"]
+            and identity["cli_sha256"] == protocol["core_source_freeze"]["cli_sha256"]
+        )
     receipt = {
         "schema_version": 1,
         "synthetic": True,
-        "stage": "deterministic_host_mechanics",
+        "stage": "current_source_regression" if current_regression else "deterministic_host_mechanics",
         "python": CLI_PYTHON,
         "package_mode": "source" if SOURCE_MODE else "installed",
         "package_identity": identity,
@@ -643,7 +653,13 @@ def main() -> int:
     parser.add_argument("--demo-memory", choices=["source_default", "host_interpreted"], default="host_interpreted")
     parser.add_argument("--live-receipt", type=Path, default=FIXTURES / "fresh-agent-results.json")
     parser.add_argument("--emit-demo-prompt", choices=["without_memory", "with_memory"])
+    parser.add_argument("--current-regression", action="store_true",
+                        help="Compare installed mechanics with this checkout on exposed cases only.")
     args = parser.parse_args()
+    if args.current_regression and (args.live_agents or args.live_public_demo or args.counterfactual):
+        parser.error("Current regression is offline only and cannot run a frozen evaluation.")
+    if args.current_regression and args.receipt and args.receipt.resolve().is_relative_to(FIXTURES.resolve()):
+        parser.error("Write current regression receipts outside the frozen evaluation directory.")
     if args.python:
         CLI_PYTHON = str(args.python.absolute())
     SOURCE_MODE = args.source
@@ -669,7 +685,9 @@ def main() -> int:
     design, frozen, protocol = load_fixtures()
     with tempfile.TemporaryDirectory(prefix="hermeneutic-lesson-check-") as directory:
         workspace = Path(directory).resolve()
-        receipt, contexts, demo_contexts = deterministic(workspace, design, frozen, protocol)
+        receipt, contexts, demo_contexts = deterministic(
+            workspace, design, frozen, protocol, current_regression=args.current_regression,
+        )
         demo_context = demo_contexts[args.demo_memory]
         if args.emit_demo_prompt:
             print(

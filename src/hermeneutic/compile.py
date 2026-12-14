@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from hermeneutic.triples import Triple
+from hermeneutic.triples import Triple, correction_length
 
 # ---- defaults ----
 
@@ -207,7 +207,7 @@ def _load_triples(triples_path: Path) -> list[Triple]:
             label = "field" if len(missing) == 1 else "fields"
             names = ", ".join(repr(field) for field in missing)
             raise MalformedTriplesError(line_number, f"missing required {label} {names}")
-        unexpected = sorted(set(raw) - allowed_fields)
+        unexpected = sorted(set(raw) - allowed_fields - {"correction_source_length"})
         if unexpected:
             label = "field" if len(unexpected) == 1 else "fields"
             names = ", ".join(repr(field) for field in unexpected)
@@ -222,6 +222,10 @@ def _load_triples(triples_path: Path) -> list[Triple]:
                     f"field {field!r} must be a string, got {type(raw[field]).__name__}",
                 )
         raw.setdefault("orig_prompt", "")
+        try:
+            correction_length(raw)
+        except ValueError as exc:
+            raise MalformedTriplesError(line_number, str(exc)) from None
         triples.append(Triple(**raw))
     return triples
 

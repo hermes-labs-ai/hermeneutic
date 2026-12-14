@@ -185,6 +185,23 @@ not signatures or proof that an interpretation is correct.
 
 ## Bounds and local storage
 
+On current `main`, `mine` and `harvest` keep at most 800 characters of a
+correction. At that boundary they record `correction_source_length` in
+characters, including for an exact fit. `promote` carries the count into the
+triple. A longer correction may end with a scope exception. Its excerpt
+remains inspectable, but `confirm` refuses it. Review the original and use
+`learn --lesson` to supply your interpretation.
+
+Older records with exactly 800 characters and no count are ambiguous.
+Re-mine the source or supply an interpretation. Pending verbatim candidates
+at that boundary cannot be confirmed without evidence of an exact fit.
+Existing active lessons are unchanged. Review and revoke any that relied
+on an incomplete excerpt. For an unmarked 800-character correction, `recall`
+returns `null` for `correction_truncated` because the original length is unknown.
+
+Keep new files separate if you also use older releases. Older strict readers
+reject files containing the new field, even if only one record uses it.
+
 Memory and evidence paths must be explicit. No default home directory, parent
 directory, corpus, index, model, telemetry sink, or hook is created. A missing
 memory file means empty memory for inspection and context; learning creates it

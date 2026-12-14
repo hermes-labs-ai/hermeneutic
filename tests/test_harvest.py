@@ -239,3 +239,12 @@ def test_cli_harvest_sanitized_flag(tmp_path, capsys, monkeypatch):
     rec = json.loads(out.read_text().strip())
     assert rec["sanitized"] is True
     assert "assistant_excerpt" not in rec
+
+
+def test_promote_rejects_inconsistent_length_without_disclosing_text(tmp_path, capsys):
+    queue = tmp_path / "review.jsonl"
+    queue.write_text(json.dumps({"kind": "confirmed_catch", "status": "accepted",
+                                 "user_reaction": "private correction", "correction_source_length": 801}))
+    assert main(["promote", str(queue)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "invalid review queue record" in err and "private correction" not in err

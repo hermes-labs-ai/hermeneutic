@@ -30,7 +30,7 @@ Run from an installed checkout or extracted source distribution:
 ```sh
 python scripts/check-release.py
 python scripts/check-product-baseline.py
-python scripts/check-lesson-demo.py
+python scripts/check-lesson-demo.py --current-regression
 bash scripts/smoke-installed-cli.sh
 python scripts/check-correction-demo.py
 ```

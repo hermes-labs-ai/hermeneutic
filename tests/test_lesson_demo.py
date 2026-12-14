@@ -100,7 +100,7 @@ def test_action_prompt_only_changes_supplied_context_between_conditions():
 def test_synthetic_deterministic_cli_mechanics_and_receipt(tmp_path):
     receipt = tmp_path / "receipt.json"
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--receipt", str(receipt)],
+        [sys.executable, str(SCRIPT), "--current-regression", "--receipt", str(receipt)],
         text=True,
         capture_output=True,
         check=False,
@@ -108,7 +108,9 @@ def test_synthetic_deterministic_cli_mechanics_and_receipt(tmp_path):
     )
     assert result.returncode == 0, result.stderr + result.stdout
     parsed = json.loads(receipt.read_text())
-    assert parsed["stage"] == "deterministic_host_mechanics"
+    assert parsed["stage"] == "current_source_regression"
+    assert parsed["checks"]["evaluated_core_matches_checkout"]
+    assert "evaluated_core_matches_source_freeze" not in parsed["checks"]
     assert parsed["passed"] is True
     assert all(parsed["checks"].values())
     assert "fresh" in " ".join(parsed["limitations"])
@@ -141,3 +143,25 @@ def test_final_counterfactual_is_frozen_and_uses_source_candidate_without_answer
     assert target not in positive["instruction"]
     assert target in positive["expected_selected_ids"]
     assert all(target not in case["expected_selected_ids"] for case in frozen["cases"] if case["kind"] != "transfer")
+
+
+def test_regression_does_not_rebind_historical_evaluation(tmp_path):
+    receipt = tmp_path / "receipt.json"
+    result = subprocess.run([sys.executable, str(SCRIPT), "--receipt", str(receipt)],
+                            text=True, capture_output=True, timeout=60)
+    parsed = json.loads(receipt.read_text())
+    assert parsed["stage"] == "deterministic_host_mechanics"
+    assert not parsed["checks"]["evaluated_core_matches_source_freeze"]
+    assert result.returncode == 1 and not parsed["passed"]
+    assert all(value for key, value in parsed["checks"].items() if key != "evaluated_core_matches_source_freeze")
+
+
+@pytest.mark.parametrize("mode", ["--counterfactual", "--live-agents", "--live-public-demo"])
+def test_current_regression_rejects_live_and_frozen_modes(mode, monkeypatch):
+    runner = _runner()
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--current-regression", mode])
+    monkeypatch.setattr(runner, "load_fixtures", lambda: pytest.fail("unexpected execution"))
+    monkeypatch.setattr(runner, "load_counterfactual", lambda: pytest.fail("unexpected execution"))
+    with pytest.raises(SystemExit) as error:
+        runner.main()
+    assert error.value.code == 2

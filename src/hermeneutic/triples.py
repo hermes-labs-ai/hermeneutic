@@ -48,6 +48,21 @@ SUBAGENT_MARKERS = [
 ]
 
 
+CORRECTION_CAP = 800
+
+
+def correction_length(row: dict, field: str = "user_correction") -> int | None:
+    """Read the optional pre-clipping character count without trusting JSON types."""
+    if "correction_source_length" not in row:
+        return None
+    size = row["correction_source_length"]
+    text = row.get(field)
+    if (type(size) is not int or size < CORRECTION_CAP
+            or not isinstance(text, str) or len(text) != CORRECTION_CAP):
+        raise ValueError("invalid correction_source_length")
+    return size
+
+
 @dataclass
 class Triple:
     """A single (drift, steer, repair) record.
@@ -63,14 +78,20 @@ class Triple:
     next_assistant: str
     orig_prompt: str = ""  # NEW in v0.1.5; empty for triples mined with v0.1.x
 
+    correction_source_length: int | None = None
+
     def to_json(self) -> str:
-        return json.dumps(asdict(self), ensure_ascii=False)
+        row = asdict(self)
+        if self.correction_source_length is None:
+            del row["correction_source_length"]
+        return json.dumps(row, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, line: str) -> Triple:
         """Backwards-compatible loader — accepts v0.1.x triples missing orig_prompt."""
         d = json.loads(line)
         d.setdefault("orig_prompt", "")
+        correction_length(d)
         return cls(**d)
 
 
@@ -263,7 +284,8 @@ def mine_file(
             timestamp=ts,
             orig_prompt=orig,
             prior_assistant=prior[1][:1200],
-            user_correction=text[:800],
+            user_correction=text[:CORRECTION_CAP],
+            correction_source_length=len(text) if len(text) >= CORRECTION_CAP else None,
             next_assistant=(nxt[1][:1200] if nxt else ""),
         ))
     return triples

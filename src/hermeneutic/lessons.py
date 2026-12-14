@@ -14,6 +14,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+from hermeneutic.triples import CORRECTION_CAP, correction_length
+
 MAX_MEMORY_BYTES = 1_048_576
 MAX_CORPUS_BYTES = 16_777_216
 MAX_RECORD_BYTES = 1_048_576
@@ -25,7 +27,7 @@ MAX_INSTRUCTION_CHARS = 4000
 MAX_MATCHES = 5
 _EPISODE_CAPS = {
     "session": 128, "timestamp": 64, "orig_prompt": 600,
-    "prior_assistant": 600, "user_correction": 800, "next_assistant": 600,
+    "prior_assistant": 600, "user_correction": CORRECTION_CAP, "next_assistant": 600,
 }
 _STOPWORDS = frozenset([
     "the", "and", "for", "that", "this", "with", "from", "have", "will", "your", "you", "are",
@@ -177,7 +179,7 @@ def _validate_record(record) -> None:
         raise LessonMemoryError("duplicate task example")
     provenance = record["provenance"]
     keys = {"evidence", "corpus_sha256", "record_sha256", "episode", "truncated"}
-    if not isinstance(provenance, dict) or set(provenance) != keys:
+    if not isinstance(provenance, dict) or set(provenance) - {"correction_source_length"} != keys:
         raise LessonMemoryError("invalid provenance schema")
     if (not isinstance(provenance["evidence"], str)
             or not re.fullmatch(r"triple-id-[1-9][0-9]{0,8}", provenance["evidence"])):
@@ -195,6 +197,11 @@ def _validate_record(record) -> None:
         _text(episode[key], "episode field", cap, empty=True)
         if type(truncated[key]) is not bool:
             raise LessonMemoryError("invalid episode truncation flag")
+    if "correction_source_length" in provenance:
+        size = provenance["correction_source_length"]
+        if (type(size) is not int or size < CORRECTION_CAP or len(episode["user_correction"]) != CORRECTION_CAP
+                or truncated["user_correction"] != (size > CORRECTION_CAP)):
+            raise LessonMemoryError("inconsistent correction length in provenance")
     if (record["interpretation"] == "source_verbatim" and record["status"] == "active"
             and truncated["user_correction"]):
         raise LessonMemoryError("truncated source correction requires an explicit host interpretation")
@@ -288,7 +295,7 @@ def _update(memory: str | Path, change):
                 os.unlink(lock_name, dir_fd=directory)
 
 
-def _provenance(triples: str | Path, evidence: str) -> dict:
+def _provenance(triples: str | Path, evidence: str, *, verbatim: bool) -> dict:
     if not isinstance(evidence, str) or not re.fullmatch(r"triple-id-[1-9][0-9]{0,8}", evidence):
         raise LessonMemoryError("evidence must name an existing triple-id-N")
     target = int(evidence.removeprefix("triple-id-"))
@@ -301,8 +308,15 @@ def _provenance(triples: str | Path, evidence: str) -> dict:
         if len(line) > MAX_RECORD_BYTES:
             raise LessonMemoryError("corpus record exceeds size limit")
         episode = _strict_json(line)
+        if not isinstance(episode, dict):
+            raise LessonMemoryError("invalid correction episode schema")
+        try:
+            source_length = correction_length(episode)
+        except ValueError as exc:
+            raise LessonMemoryError(str(exc)) from None
+        episode.pop("correction_source_length", None)
         required = set(_EPISODE_CAPS) - {"orig_prompt"}
-        if not isinstance(episode, dict) or not required <= set(episode) <= set(_EPISODE_CAPS):
+        if not required <= set(episode) <= set(_EPISODE_CAPS):
             raise LessonMemoryError("invalid correction episode schema")
         episode.setdefault("orig_prompt", "")
         for value in episode.values():
@@ -311,13 +325,21 @@ def _provenance(triples: str | Path, evidence: str) -> dict:
         if position == target:
             if not episode["user_correction"].strip():
                 raise LessonMemoryError("selected episode has no explicit correction")
+            # Older miners left no way to distinguish an exact fit from a clipped prefix.
+            if verbatim and source_length is None and len(episode["user_correction"]) == CORRECTION_CAP:
+                raise LessonMemoryError("unknown correction length: re-mine or supply an explicit interpretation")
+            truncated = {key: len(episode[key]) > cap for key, cap in _EPISODE_CAPS.items()}
+            if source_length is not None:
+                truncated["user_correction"] = source_length > CORRECTION_CAP
             selected = {
                 "evidence": evidence,
                 "corpus_sha256": _digest(raw),
                 "record_sha256": _digest(line),
                 "episode": {key: episode[key][:cap] for key, cap in _EPISODE_CAPS.items()},
-                "truncated": {key: len(episode[key]) > cap for key, cap in _EPISODE_CAPS.items()},
+                "truncated": truncated,
             }
+            if source_length is not None:
+                selected["correction_source_length"] = source_length
     if selected is None:
         raise LessonMemoryError("evidence identifier does not resolve in this corpus")
     return selected
@@ -332,7 +354,7 @@ def learn_lesson(*, triples: str | Path, evidence: str, scope: str, memory: str 
     not synthesize meaning. Repeating a revoked lesson does not reactivate it.
     """
     scope = _scope(scope)
-    provenance = _provenance(triples, evidence)
+    provenance = _provenance(triples, evidence, verbatim=lesson is None)
     supplied = lesson is not None
     lesson = _text(lesson if supplied else provenance["episode"]["user_correction"],
                    "lesson", MAX_LESSON_CHARS).strip()
@@ -475,6 +497,10 @@ def confirm_lesson(lesson_id: str, *, memory: str | Path) -> dict:
             raise LessonMemoryError("truncated source correction requires an explicit host interpretation")
         if record["status"] == "active":
             return record, False
+        provenance = record["provenance"]
+        if (record["interpretation"] == "source_verbatim" and "correction_source_length" not in provenance
+                and len(provenance["episode"]["user_correction"]) == CORRECTION_CAP):
+            raise LessonMemoryError("unknown correction length: re-mine or supply an explicit interpretation")
         record["status"] = "active"
         return record, True
 

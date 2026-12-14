@@ -25,11 +25,10 @@ scope. A fresh agent can then retrieve it for a later instruction, check whether
 it applies, and change the relevant action. The current instruction controls
 when it conflicts with historical context.
 
-You correct the agent once; the default path does not ask you to rewrite that
-correction into a second rule. It retains the source correction verbatim rather
-than synthesizing a general rule with a model. The host supplies semantic
-applicability judgment. Keep it in a workflow when corrected meaning needs to
-survive sessions with evidence you can inspect, scope, confirm, and revoke.
+By default, Hermeneutic copies the correction into a candidate without using
+a model to write a rule. On current `main`, if the miner clipped the correction,
+review the full source and supply an explicit interpretation. A missing ending
+could change when the lesson applies. See [excerpt limits and compatibility](docs/lesson-memory.md#bounds-and-local-storage).
 
 | Task | Release and first check | Repeat |
 | --- | --- | --- |
