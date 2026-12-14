@@ -44,8 +44,8 @@ def test_demo_refuses_existing_destination(tmp_path, capsys):
     assert "new writable directory" in capsys.readouterr().err
 
 
-def test_dishes_demo_teaches_explicit_interpretation_and_retrieves_later_task(tmp_path, capsys):
-    from hermeneutic.lessons import learn_lesson, render_context
+def test_dishes_demo_teaches_explicit_interpretation_and_retrieves_later_task(tmp_path, capsys, sign_review):
+    from hermeneutic.lessons import confirm_lesson, learn_lesson, render_context
 
     destination = tmp_path / "dishes"
     assert main(["demo", "--scenario", "dishes", "--out", str(destination)]) == 0
@@ -62,6 +62,7 @@ def test_dishes_demo_teaches_explicit_interpretation_and_retrieves_later_task(tm
     lesson = "Washing up includes collecting and washing dirty plates on the table, not only dishes in the sink."
     learned = learn_lesson(triples=corpus, evidence="triple-id-1", lesson=lesson, scope="home/kitchen",
                            when=["wash the dishes", "wash up after supper"], memory=memory)
+    confirm_lesson(learned["id"], memory=memory, signature=sign_review(memory, learned["id"]))
     result = render_context("Wash up after supper.", scope="home/kitchen", memory=memory)
     assert result["matches"][0]["id"] == learned["id"]
     assert lesson in result["context"]

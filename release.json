@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "0.1.16a2",
+  "version": "0.1.18a1",
   "channel": "alpha",
   "python": ">=3.10",
   "runtime_dependencies": [],
@@ -41,14 +41,19 @@
   "roadmap": "docs/ROADMAP.md",
   "lesson_memory": {
     "status": "scoped_correction_context_preview",
-    "default_capture": "source_verbatim_candidate_requires_confirmation",
+    "default_capture": "candidate_only",
     "interpretation": "optional_explicit_user_or_host_interpretation",
     "matching": "conservative_keyword_cues_with_exact_scope",
     "delivery": "on_demand_bounded_context",
     "application": "host_checks_applicability_and_current_instructions",
-    "revocation": "explicit_tombstone",
+    "revocation": "same_scope_normalized_value_requires_explicit_reinstatement",
     "hidden_conditioning": false,
     "downstream_evidence": "evals/lesson-transfer/",
-    "downstream_effectiveness": "limited_synthetic_evidence_only"
+    "downstream_effectiveness": "limited_synthetic_evidence_only",
+    "activation": "signed_review",
+    "review_tool": "OpenSSH ssh-keygen",
+    "incomplete_corrections": "excluded_from_activation_and_lesson_recall",
+    "replay": "scripts/replay-atlas.py",
+    "assessment": "docs/atlas-reassessment.md"
   }
 }

@@ -126,9 +126,6 @@ def recall(
     matches = []
     for score, position in ranked[:limit]:
         triple = triples[position]
-        length = triple.correction_source_length
-        if length is None and len(triple.user_correction) != CORRECTION_CAP:
-            length = len(triple.user_correction)
         matches.append(
             {
                 "evidence": f"triple-id-{position + 1}",
@@ -139,7 +136,7 @@ def recall(
                 "prompt_preview": triple.orig_prompt[:240],
                 "correction_preview": triple.user_correction[:CORRECTION_CAP],
                 "prompt_truncated": len(triple.orig_prompt) > 240,
-                "correction_truncated": None if length is None else length > CORRECTION_CAP,
+                "correction_truncated": triple.correction_truncated,
             }
         )
     return matches

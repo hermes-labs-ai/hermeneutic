@@ -48,6 +48,7 @@ from hermeneutic.triples import (
     _is_subagent,
     _looks_like_correction,
     correction_length,
+    unique_fields,
 )
 
 _EXCERPT = 1200
@@ -143,6 +144,8 @@ def harvest_file(
         # assistant turn with no following user turn is unknowable — skip.
         reaction = None
         for j in range(i + 1, len(turns)):
+            if turns[j][0] == "gap":
+                break
             r_role, r_text, _ = turns[j]
             if r_role == "user" and r_text.strip() and not _is_subagent(r_text):
                 reaction = r_text
@@ -164,6 +167,8 @@ def harvest_file(
         # Nearest preceding real user turn = the prompt that produced this draft.
         orig = ""
         for j in range(i - 1, -1, -1):
+            if turns[j][0] == "gap":
+                break
             if turns[j][0] == "user" and turns[j][1].strip() and not _is_subagent(turns[j][1]):
                 orig = turns[j][1][:_EXCERPT]
                 break
@@ -194,18 +199,19 @@ def harvest_dir(
 ) -> Iterator[QueueRecord]:
     """Harvest all session files in a directory. Yields queue records lazily.
 
-    Duplicate assistant turns (same content fingerprint + kind) are emitted
-    once — re-running over overlapping log dirs won't flood the queue.
+    Deduplicate identical draft/reaction pairs. Two clipped reactions with
+    the same prefix may disagree in their tails, so keep both for review.
     """
     directory = Path(directory)
     live = _live_fingerprints(telemetry_path)
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
     for fp in sorted(directory.glob(glob)):
         for rec in harvest_file(fp, fmt=fmt, live=live):
-            key = (rec.kind, rec.draft_sha256)
-            if key in seen:
-                continue
-            seen.add(key)
+            if rec.correction_source_length is None or rec.correction_source_length == CORRECTION_CAP:
+                key = (rec.kind, rec.draft_sha256, _sha256(rec.user_reaction))
+                if key in seen:
+                    continue
+                seen.add(key)
             yield rec
 
 
@@ -223,17 +229,22 @@ def promote(queue_path: str | Path) -> Iterator[Triple]:
             line = line.strip()
             if not line:
                 continue
-            d = json.loads(line)
+            d = json.loads(line, object_pairs_hook=unique_fields)
+            if not isinstance(d, dict):
+                raise ValueError("invalid queue record")
             if d.get("status") != "accepted":
                 continue
             if d.get("kind") not in ("confirmed_catch", "missed_drift"):
                 continue
+            reaction = d.get("user_reaction")
+            if d.get("sanitized") or not isinstance(reaction, str) or not reaction.strip():
+                raise ValueError("a reviewed correction requires the original reaction")
             yield Triple(
                 session=d.get("session", ""),
                 timestamp=d.get("timestamp", ""),
                 orig_prompt=d.get("orig_prompt", ""),
                 prior_assistant=d.get("assistant_excerpt", ""),
-                user_correction=d.get("user_reaction", ""),
+                user_correction=reaction,
                 correction_source_length=correction_length(d, "user_reaction"),
                 next_assistant="",
             )

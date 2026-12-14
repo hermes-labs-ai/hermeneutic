@@ -187,6 +187,7 @@ def _cmd_lesson_memory(args: argparse.Namespace) -> int:
         inspect_lessons,
         learn_lesson,
         render_context,
+        review_request,
         revoke_lesson,
     )
 
@@ -200,8 +201,14 @@ def _cmd_lesson_memory(args: argparse.Namespace) -> int:
                                     limit=args.limit, disabled=args.disabled)
         elif args.cmd == "lessons":
             result = inspect_lessons(memory=args.memory, limit=args.limit)
+        elif args.cmd == "review":
+            request = review_request(args.lesson_id, memory=args.memory, reinstate=args.reinstate)
+            sys.stdout.write(request.decode("ascii"))
+            return 0
         elif args.cmd == "confirm":
-            result = {"schema_version": 1, "lesson": confirm_lesson(args.lesson_id, memory=args.memory)}
+            record = confirm_lesson(args.lesson_id, memory=args.memory, signature=args.signature,
+                                    reinstate=args.reinstate)
+            result = {"schema_version": 1, "lesson": record}
         else:
             result = {"schema_version": 1, "lesson": revoke_lesson(args.lesson_id, memory=args.memory)}
     except LessonMemoryError as error:
@@ -275,6 +282,9 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
                             return 2
                         preview[f"{field}_preview"] = text[:cap]
                         preview[f"{field}_truncated"] = len(text) > cap
+                    if triple.correction_truncated is not False or triple.correction_source_length is not None:
+                        preview["correction_truncated"] = triple.correction_truncated
+                        preview["correction_source_length"] = triple.correction_source_length
                     previews.append(preview)
             after = os.fstat(source.fileno())
             current = Path(args.triples).stat()
@@ -749,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_gate.set_defaults(func=_cmd_gate)
 
-    p_learn = sub.add_parser("learn", help="Store a host-interpreted scoped lesson with original correction evidence.")
+    p_learn = sub.add_parser("learn", help="Propose a scoped lesson for signed review with original correction evidence.")
     p_learn.add_argument("--triples", required=True, help="Explicit original UTF-8 correction JSONL corpus.")
     p_learn.add_argument("--evidence", required=True, help="Original episode identifier, such as triple-id-1.")
     p_learn.add_argument("--lesson", help="Host interpretation; omitted preserves a source correction candidate for confirmation.")
@@ -771,10 +781,14 @@ def main(argv: list[str] | None = None) -> int:
     p_lessons.add_argument("--limit", type=_positive_int, default=20, help="Maximum lessons shown (default: 20; maximum: 100).")
     p_lessons.set_defaults(func=_cmd_lesson_memory)
 
-    p_confirm = sub.add_parser("confirm", help="Activate an inspected source-derived lesson candidate.")
-    p_confirm.add_argument("lesson_id", help="Candidate identifier returned by learn.")
-    p_confirm.add_argument("--memory", required=True, help="Explicit lesson JSON file.")
-    p_confirm.set_defaults(func=_cmd_lesson_memory)
+    p_review = sub.add_parser("review", help="Print the exact lesson review request for independent signing.")
+    p_confirm = sub.add_parser("confirm", help="Activate one lesson with a detached reviewer signature.")
+    for command in (p_review, p_confirm):
+        command.add_argument("lesson_id", help="Lesson identifier returned by learn.")
+        command.add_argument("--memory", required=True, help="Explicit lesson JSON file.")
+        command.add_argument("--reinstate", action="store_true", help="Explicitly reconsider a revoked value.")
+        command.set_defaults(func=_cmd_lesson_memory)
+    p_confirm.add_argument("--signature", required=True, help="OpenSSH signature over the current review request.")
 
     p_revoke = sub.add_parser("revoke", help="Disable a lesson while preserving its original interpretation and evidence.")
     p_revoke.add_argument("lesson_id", help="Stable lesson identifier returned by learn.")

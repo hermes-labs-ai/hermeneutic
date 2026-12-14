@@ -1,6 +1,6 @@
 """Check synthetic interpreted-lesson contracts; optionally run frozen fresh-agent pairs.
 
-No private logs or credentials are read. Live agent calls are explicit opt-in.
+Only synthetic sessions and disposable test signing keys are used for memory. Live agent calls are explicit opt-in.
 """
 
 from __future__ import annotations
@@ -95,6 +95,33 @@ def cli(workspace: Path, *arguments: str, success: bool = True) -> Any:
     if not success:
         return result
     return json.loads(result.stdout)
+
+
+class SyntheticStore:
+    """Exercise signed transitions only in a fresh store under the temporary demo workspace."""
+
+    def __init__(self, workspace: Path):
+        self.directory = Path(tempfile.mkdtemp(prefix="fixture-", dir=workspace))
+        self.memory = self.directory / "lessons.json"
+        self.key = self.directory / "test-key"
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-C", "fixture", "-N", "", "-f", self.key],
+            check=True, timeout=10,
+        )
+        public = self.key.with_suffix(".pub").read_text(encoding="ascii")
+        Path(f"{self.memory}.reviewers").write_text("reviewer " + public, encoding="ascii")
+
+    def confirm(self, lesson_id: str) -> dict:
+        arguments = [lesson_id, "--memory", str(self.memory)]
+        request = cli(self.directory, "review", *arguments, success=False)
+        request.check_returncode()
+        signed = subprocess.run(
+            ["ssh-keygen", "-Y", "sign", "-n", "hermeneutic", "-f", self.key],
+            input=request.stdout.encode("ascii"), capture_output=True, check=True, timeout=10,
+        )
+        signature = self.directory / "request.sig"
+        signature.write_bytes(signed.stdout)
+        return cli(self.directory, "confirm", *arguments, "--signature", str(signature))["lesson"]
 
 
 def teach(
@@ -200,7 +227,8 @@ def deterministic(
     workspace: Path, design: dict, frozen: dict, protocol: dict, *, current_regression: bool = False,
 ) -> tuple[dict, dict, dict]:
     checks: dict[str, bool] = {}
-    candidate_memory = workspace / "source-candidate.json"
+    source_store = SyntheticStore(workspace)
+    candidate_memory = source_store.memory
     candidate, _ = teach(
         workspace, "public-source-candidate", design["episode"], design["teaching"], candidate_memory, explicit=False
     )
@@ -211,7 +239,10 @@ def deterministic(
     )
     pending = context(workspace, design["episode"]["orig_prompt"], design["teaching"]["scope"], candidate_memory)
     checks["unconfirmed_candidate_is_not_supplied"] = pending["matches"] == [] and not pending["context"]
-    confirmed = cli(workspace, "confirm", candidate["id"], "--memory", str(candidate_memory))["lesson"]
+    before = candidate_memory.read_bytes()
+    unsigned = cli(workspace, "confirm", candidate["id"], "--memory", str(candidate_memory), success=False)
+    checks["unsigned_confirmation_rejected"] = unsigned.returncode == 2 and candidate_memory.read_bytes() == before
+    confirmed = source_store.confirm(candidate["id"])
     confirmed_context = context(
         workspace, design["episode"]["orig_prompt"], design["teaching"]["scope"], candidate_memory
     )
@@ -221,9 +252,20 @@ def deterministic(
     source_later_context = context(
         workspace, design["later_instruction"], design["teaching"]["scope"], candidate_memory
     )
-    memory = workspace / "lessons.json"
+    store = SyntheticStore(workspace)
+    memory = store.memory
     demo, demo_corpus = teach(workspace, "public-dishes", design["episode"], design["teaching"], memory)
+    cue = design["teaching"]["when"][0]
+    pending = context(workspace, cue, design["teaching"]["scope"], memory)
+    checks["explicit_interpretation_requires_review"] = (
+        demo["status"] == "candidate" and not pending["matches"] and not pending["context"]
+    )
+    demo = store.confirm(demo["id"])
     demo_context = context(workspace, design["later_instruction"], design["teaching"]["scope"], memory)
+    approved = context(workspace, cue, design["teaching"]["scope"], memory)
+    checks["signed_interpretation_active"] = demo["status"] == "active" and any(
+        match["id"] == demo["id"] for match in approved["matches"]
+    )
     interpreted_demo_retrieved = (
         len(demo_context["matches"]) == 1
         and demo_context["matches"][0]["id"] == demo["id"]
@@ -300,7 +342,7 @@ def deterministic(
     sources: dict[str, dict] = {}
     for episode in frozen["episodes"]:
         learned, _ = teach(workspace, episode["key"], episode["episode"], episode["teaching"], memory)
-        sources[episode["key"]] = learned
+        sources[episode["key"]] = store.confirm(learned["id"])
     contexts = {}
     retrieval = []
     for case in frozen["cases"]:
@@ -373,6 +415,7 @@ def deterministic(
         },
         "limitations": [
             "Checks mining, explicit teaching, retrieval, attribution, scope, inspect, revoke, and disabled mechanics.",
+            "A disposable fixture key simulates the reviewer. No human assessment is measured.",
             "This stage does not execute a fresh agent or establish downstream task improvement.",
             "Interpreted lesson, scope, and WHEN examples are supplied by the host; "
             "no automatic intent inference is claimed.",
@@ -585,7 +628,8 @@ def load_counterfactual() -> tuple[dict, dict]:
 
 
 def counterfactual_mechanics(workspace: Path, frozen: dict, protocol: dict) -> tuple[dict, dict]:
-    memory = workspace / "final-candidates.json"
+    store = SyntheticStore(workspace)
+    memory = store.memory
     checks = {}
     learned = {}
     for episode in frozen["episodes"]:
@@ -595,7 +639,7 @@ def counterfactual_mechanics(workspace: Path, frozen: dict, protocol: dict) -> t
         )
         pending = context(workspace, episode["episode"]["orig_prompt"], episode["teaching"]["scope"], memory)
         checks["unconfirmed_not_supplied"] = not pending["matches"]
-        confirmed = cli(workspace, "confirm", candidate["id"], "--memory", str(memory))["lesson"]
+        confirmed = store.confirm(candidate["id"])
         checks["confirmed_active"] = confirmed["status"] == "active"
         checks["attributed_correction"] = (
             confirmed["provenance"]["episode"]["user_correction"] == episode["episode"]["user_correction"]

@@ -1,9 +1,10 @@
 # Hermeneutic × Claude Code
 
-## Incoming lesson context in 0.1.16a2
+## Incoming lesson context in 0.1.18a1
 
-Install `hermeneutic==0.1.16a2` in an environment accessible to Claude Code's shell
-tools. Derive, inspect, and confirm a source-correction candidate with the
+Install `hermeneutic==0.1.18a1` in an environment accessible to Claude Code's shell
+tools. Keep signing keys and memory writes outside the agent's permissions.
+Have a human reviewer approve the candidate as shown in the
 [dishes walkthrough](../docs/correction-memory-demo.md). The correction does not
 need a second manually authored rule. Then use the [shared context recipe](lesson-context.md) in the project's
 `CLAUDE.md` or as a fresh-session instruction. It asks the host to run:
@@ -73,13 +74,13 @@ Install the selected release from its exact source checkout or wheel artifact:
 
 ```bash
 python3 -m pip install .
-# or: python3 -m pip install /path/to/hermeneutic-0.1.16a2-py3-none-any.whl
+# or: python3 -m pip install /path/to/hermeneutic-0.1.18a1-py3-none-any.whl
 ```
 
-For the published 0.1.16a2 package, the equivalent install command is:
+For the published 0.1.18a1 package, the equivalent install command is:
 
 ```bash
-python3 -m pip install 'hermeneutic==0.1.16a2'
+python3 -m pip install 'hermeneutic==0.1.18a1'
 ```
 
 ### Prepare retrieval, then install

@@ -18,10 +18,14 @@ Apply these priorities in order when using or extending the package:
 
 Hermeneutic preserves correction episodes and scoped lessons for later agent
 tasks. By default, `learn` derives a source-verbatim candidate and task cue from
-the original episode; inspect it with `lessons` and activate it with `confirm`.
-An explicit user/host interpretation is optional. `context` retrieves bounded,
+the original episode. Inspect it with `lessons`. Even an explicit `--lesson`
+is a proposal. Leave approval and reinstatement to a human reviewer and the
+trusted host. For real stores, never replace policy, access the signing key,
+sign on the reviewer's behalf, or edit the memory file directly. See the
+[reviewer setup](docs/lesson-memory.md#reviewer-setup). `context` retrieves bounded,
 attributed candidate context from task cues and an exact scope. Check
-applicability and current instructions before acting. `revoke` disables a lesson. These commands
+applicability and current instructions before acting. `revoke` disables a
+normalized value in the chosen scope. These commands
 do not infer a lesson with a hidden model, install a hook, or rewrite a prompt
 automatically. Keep stores private and paths explicit.
 

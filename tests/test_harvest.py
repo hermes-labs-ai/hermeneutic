@@ -248,3 +248,24 @@ def test_promote_rejects_inconsistent_length_without_disclosing_text(tmp_path, c
     assert main(["promote", str(queue)]) == 2
     out, err = capsys.readouterr()
     assert not out and "invalid review queue record" in err and "private correction" not in err
+
+
+@pytest.mark.parametrize("field", [
+    '"sanitized":true, "user_reaction":"no, changed"',
+    '"user_reaction":null',
+    '"user_reaction":"   "',
+    '"status":"rejected", "user_reaction":"no, changed"',
+    '"user_reaction":"no, original", "user_reaction":"no, changed"',
+])
+def test_promote_requires_unambiguous_unsanitized_reaction(tmp_path, field):
+    queue = tmp_path / "queue.jsonl"
+    queue.write_text('{"kind":"missed_drift",' + field + ',"status":"accepted"}')
+    with pytest.raises(ValueError):
+        list(harvest.promote(queue))
+
+
+def test_harvest_keeps_corrections_that_disagree_on_the_same_draft(tmp_path):
+    prefix = "No, ".ljust(800, "x")
+    for i, reaction in enumerate([CORRECTION, "No, run it again", prefix + "a", prefix + "b"]):
+        _write_log(tmp_path / f"s{i}.jsonl", [("assistant", RISKY), ("user", reaction)])
+    assert [r.session for r in harvest.harvest_dir(tmp_path)] == ["s0", "s1", "s2", "s3"]

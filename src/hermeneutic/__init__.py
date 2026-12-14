@@ -8,13 +8,14 @@ from hermeneutic.lessons import (
     learn_lesson,
     recall_lessons,
     render_context,
+    review_request,
     revoke_lesson,
 )
 from hermeneutic.report import DraftFinding, DraftReport, check_draft
 from hermeneutic.router import GateResult, Router
 from hermeneutic.triples import Triple, mine_dir, mine_file
 
-__version__ = "0.1.16a2"
+__version__ = "0.1.18a1"
 
 __all__ = [
     "DraftFinding",
@@ -34,6 +35,7 @@ __all__ = [
     "mine_file",
     "recall_lessons",
     "render_context",
+    "review_request",
     "revoke_lesson",
     "risk_score",
 ]
