@@ -522,6 +522,9 @@ def _cmd_promote(args: argparse.Namespace) -> int:
         for trip in harvest.promote(args.queue):
             out.write(trip.to_json() + "\n")
             n += 1
+    except ValueError:
+        print("ERROR: invalid review queue record", file=sys.stderr)
+        return 2
     finally:
         if out is not sys.stdout:
             out.close()

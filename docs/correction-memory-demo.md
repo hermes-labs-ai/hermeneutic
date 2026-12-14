@@ -146,7 +146,7 @@ and unrelated controls were correct in both conditions (2/2). The denominators
 are separate from the original frozen comparison. This synthetic action-plan
 change does not establish general effectiveness or real-user impact.
 
-From a source checkout, run `python scripts/check-lesson-demo.py --source` for
+From a source checkout, run `python scripts/check-lesson-demo.py --source --current-regression` for
 local mechanics, or follow the evaluation guide to select an installed wheel
 interpreter and an explicit receipt path. Host runs require the selected agent,
 provider access, and its own recorded evidence.

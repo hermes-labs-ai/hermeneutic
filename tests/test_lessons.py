@@ -328,3 +328,96 @@ def test_cli_errors_do_not_echo_private_content(setup, capsys):
 def test_context_result_limit_validation(setup, limit):
     with pytest.raises(LessonMemoryError):
         recall_lessons("repair request parser", scope=setup["scope"], memory=setup["memory"], limit=limit)
+
+
+@pytest.mark.parametrize("route", ["mine", "harvest"])
+@pytest.mark.parametrize("length", [799, 800, 801])
+def test_extracted_correction_confirmation_boundary(tmp_path, route, length):
+    from hermeneutic.harvest import harvest_file, promote
+    from hermeneutic.memory import recall
+    from hermeneutic.triples import mine_file
+
+    session = tmp_path / "synthetic.jsonl"
+    correction = "No, " + "é" * (length - 4)
+    turns = [("user", "Repair the request parser."), ("assistant", "I changed the project."),
+             ("user", correction), ("assistant", "I will check the scope.")]
+    session.write_text("".join(json.dumps({
+        "type": role, "timestamp": "2026-01-01", "content": {"role": role, "content": text},
+    }) + "\n" for role, text in turns))
+    if route == "mine":
+        triple, = mine_file(session)
+    else:
+        event, = harvest_file(session)
+        event.status = "accepted"
+        queue = tmp_path / "queue.jsonl"
+        queue.write_text(event.to_json() + "\n")
+        triple, = promote(queue)
+
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text(triple.to_json() + "\n")
+    assert triple.user_correction == correction[:800]
+    assert Triple.from_json(triple.to_json()) == triple
+    assert recall("request parser", corpus, home=tmp_path)[0]["correction_truncated"] == (length > 800)
+    if length < 800:
+        assert "correction_source_length" not in triple.to_json()
+    else:
+        assert triple.correction_source_length == length
+    memory = tmp_path / "memory.json"
+    source = dict(triples=corpus, evidence="triple-id-1", scope="parser", memory=memory)
+    record = learn_lesson(**source)
+    if length > 800:
+        before = memory.read_bytes()
+        with pytest.raises(LessonMemoryError, match="truncated source correction"):
+            confirm_lesson(record["id"], memory=memory)
+        assert memory.read_bytes() == before
+        explicit = learn_lesson(**source, lesson="Check the parser scope.", when=["Repair parser"])
+        assert explicit["status"] == "active"
+    else:
+        assert confirm_lesson(record["id"], memory=memory)["status"] == "active"
+    assert record["provenance"]["truncated"]["user_correction"] is (length > 800)
+
+
+def test_unmarked_boundary_requires_interpretation_and_previous_candidate_is_revocable(setup):
+    corpus, memory = setup["triples"], setup["memory"]
+    row = json.loads(corpus.read_text())
+    row["user_correction"] = "a" * 800
+    corpus.write_text(json.dumps(row))
+    source = {k: setup[k] for k in ("triples", "memory", "scope", "evidence")}
+    from hermeneutic.memory import recall
+
+    match, = recall("request parser", corpus, home=memory.parent)
+    assert match["correction_truncated"] is None
+    with pytest.raises(LessonMemoryError, match="unknown correction length"):
+        learn_lesson(**source)
+    assert not memory.exists()
+    assert learn_lesson(**setup)["interpretation"] == "host_supplied"
+
+    # A pending record created by a pre-fix reader has no original length.
+    row["correction_source_length"] = 800
+    corpus.write_text(json.dumps(row))
+    learn_lesson(**source)
+    store = json.loads(memory.read_text())
+    pending = next(item for item in store["lessons"] if item["status"] == "candidate")
+    del pending["provenance"]["correction_source_length"]
+    pending["id"] = module._lesson_id(pending)
+    memory.write_text(json.dumps(store))
+    with pytest.raises(LessonMemoryError, match="unknown correction length"):
+        confirm_lesson(pending["id"], memory=memory)
+    assert revoke_lesson(pending["id"], memory=memory)["status"] == "revoked"
+
+
+@pytest.mark.parametrize("invalid", [True, None, "801", 799, 800.0])
+def test_invalid_correction_length_rejected_even_on_unselected_rows(setup, invalid):
+    from hermeneutic import compile as compiler
+
+    corpus = setup["triples"]
+    row = json.loads(corpus.read_text())
+    row.update(user_correction="x" * 800, correction_source_length=invalid)
+    corpus.write_text(corpus.read_text() + json.dumps(row))
+    with pytest.raises(ValueError, match="correction_source_length"):
+        Triple.from_json(json.dumps(row))
+    with pytest.raises(compiler.MalformedTriplesError, match="correction_source_length"):
+        compiler._load_triples(corpus)
+    with pytest.raises(LessonMemoryError, match="correction_source_length"):
+        learn_lesson(**setup)
+    assert not setup["memory"].exists()

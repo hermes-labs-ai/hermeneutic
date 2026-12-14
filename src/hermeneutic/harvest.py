@@ -41,11 +41,13 @@ from pathlib import Path
 
 from hermeneutic.gates.regex import highest_severity, risk_score
 from hermeneutic.triples import (
+    CORRECTION_CAP,
     DEFAULT_PATTERNS,
     READERS,
     Triple,
     _is_subagent,
     _looks_like_correction,
+    correction_length,
 )
 
 _EXCERPT = 1200
@@ -67,8 +69,13 @@ class QueueRecord:
     status: str = "pending"      # pending | accepted | rejected (flipped at review time)
     matched: list[str] = field(default_factory=list)  # matched_text per hit, for review at a glance
 
+    correction_source_length: int | None = None
+
     def to_json(self) -> str:
-        return json.dumps(asdict(self), ensure_ascii=False)
+        row = asdict(self)
+        if self.correction_source_length is None:
+            del row["correction_source_length"]
+        return json.dumps(row, ensure_ascii=False)
 
     def to_sanitized_json(self) -> str:
         """Serialize with ALL text content removed — classification metadata
@@ -81,6 +88,7 @@ class QueueRecord:
         for field_name in ("orig_prompt", "assistant_excerpt", "user_reaction"):
             d[f"{field_name}_len"] = len(d.pop(field_name) or "")
         d.pop("matched", None)
+        d.pop("correction_source_length", None)
         d["session"] = _sha256(self.session)[:16]
         d["sanitized"] = True
         return json.dumps(d, ensure_ascii=False)
@@ -169,7 +177,8 @@ def harvest_file(
             severity=highest_severity(hits),
             orig_prompt=orig,
             assistant_excerpt=text[:_EXCERPT],
-            user_reaction=reaction[:800],
+            user_reaction=reaction[:CORRECTION_CAP],
+            correction_source_length=len(reaction) if len(reaction) >= CORRECTION_CAP else None,
             draft_sha256=fingerprint,
             live_fire=fingerprint in live,
             matched=[h.matched_text for h in hits],
@@ -225,5 +234,6 @@ def promote(queue_path: str | Path) -> Iterator[Triple]:
                 orig_prompt=d.get("orig_prompt", ""),
                 prior_assistant=d.get("assistant_excerpt", ""),
                 user_correction=d.get("user_reaction", ""),
+                correction_source_length=correction_length(d, "user_reaction"),
                 next_assistant="",
             )

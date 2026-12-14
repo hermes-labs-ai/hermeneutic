@@ -22,7 +22,13 @@ the default does not infer a new interpretation through a model. The downstream
 agent must check whether context applies, including the current instruction's
 narrower constraints.
 
-Run deterministic mechanics without model calls:
+For the current checkout, run `python scripts/check-lesson-demo.py --current-regression`
+after installing the package. This offline check uses the exposed cases and verifies
+the installed CLI, miner and lesson module against the checkout. Its receipt has stage
+`current_source_regression`. Keep it outside the frozen evaluation directory.
+
+To replay the historical mechanics, use the exact package pinned in the protocol.
+The original source hashes still apply to this command:
 
 ```bash
 python scripts/check-lesson-demo.py --python /path/to/wheel-venv/bin/python \

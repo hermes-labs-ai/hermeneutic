@@ -4,6 +4,14 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve correction length through mining and queue promotion. A clipped
+  excerpt cannot be newly confirmed as a verbatim lesson. Existing active lessons
+  stay unchanged. Older strict readers reject files with the new field. Thanks to the
+  [Agent Memory Atlas review](https://neoneye.github.io/agent-memory-atlas/systems/hermeneutic/)
+  for tracing the gap.
+
 ### Added
 
 - Reject incomplete instruction scans in the support-agent release example and reusable workflow.
