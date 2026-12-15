@@ -4,6 +4,10 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep CodeMeta version and package identifiers aligned with the source release.
+
 ## [0.1.18a1] — 2026-12-14
 
 ### Changed

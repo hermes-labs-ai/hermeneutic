@@ -18,6 +18,9 @@ def verify(root: Path) -> str:
     assert f'version: "{version}"' in (root / "CITATION.cff").read_text()
     for name in (".zenodo.json", "gemini-extension.json", "qwen-extension.json"):
         assert json.loads((root / name).read_text())["version"] == version, name
+    codemeta = json.loads((root / "codemeta.json").read_text())
+    assert codemeta["version"] == version, "codemeta.json version"
+    assert f"https://pypi.org/project/hermeneutic/{version}/" in codemeta["identifier"], "codemeta.json identifier"
     sbom = json.loads((root / "sbom.cdx.json").read_text())
     component = sbom["metadata"]["component"]
     assert component["version"] == version

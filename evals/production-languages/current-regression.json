@@ -51,7 +51,7 @@
     "codex-plugin/.codex-plugin/plugin.json": "16f5dc6b5d14722a4447da921768da34cda1eb7175ef1896089e927c249668cd",
     "codex-plugin/hooks/hooks.json": "1ee46dac6f46ae484da821982fcd0aa298179b02adbead8a2e68b809a6006f90",
     "codex-plugin/scripts/codex-gate.py": "3a882181cb9d076e013aeb949619b107a56fe0a9b56ed56117032999ffe04679",
-    "pyproject.toml": "430943b8b539ed677ca142fa9a904fc7e94ddfea6ef9746756477e7d97ec8f9c",
+    "pyproject.toml": "d18744c3ad1d765c09f268f199a7c5afda53ebd37c6f5cfa89efe36133cf40e0",
     "gemini-extension.json": "319dca409388f63626dc9fdf600c45b0c493e5eb75a73916bd490f188cfec552",
     "qwen-extension.json": "3c9c0e3ba474a5e484febf748fff84e974617d83cfb26648005736a5a7fbfeda",
     "scripts/smoke-installed-cli.sh": "c808736fe88996021a8b135a23b53f464ac83a23c708061a58cdd1624f325a24",
