@@ -89,6 +89,7 @@ include = [
     "release.json",
     "BACKLOG.md",
     "CITATION.cff",
+    "codemeta.json",
     "CLAUDE.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
