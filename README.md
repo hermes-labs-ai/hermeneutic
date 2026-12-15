@@ -10,7 +10,7 @@ Preview: attributed, scoped correction memory for coding agents.
 
 by [Hermes Labs](https://hermes-labs.ai)
 
-[PyPI](https://pypi.org/project/hermeneutic/) · [Try correction memory](#try-correction-memory) · [Host workflow](#use-it-in-a-fresh-agent-session) · [Try the draft gate in your browser](#try-the-gate) · [Integrations](integrations/README.md)
+[PyPI](https://pypi.org/project/hermeneutic/) · [Try correction memory](#try-correction-memory) · [Host workflow](#use-it-in-a-fresh-agent-session) · [Try the draft gate in your browser](#try-the-gate) · [Integrations](https://github.com/hermes-labs-ai/hermeneutic/blob/main/integrations/README.md)
 
 </div>
 
@@ -28,7 +28,7 @@ when it conflicts with historical context.
 By default, Hermeneutic copies the correction into a candidate without using
 a model to write a rule. A missing ending could change when the lesson
 applies. Clipped corrections and old excerpts of uncertain length stay out of
-lesson context, even with an explicit interpretation. See [excerpt limits and compatibility](docs/lesson-memory.md#bounds-and-local-storage).
+lesson context, even with an explicit interpretation. See [excerpt limits and compatibility](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/lesson-memory.md#bounds-and-local-storage).
 
 | Task | Release and first check | Repeat |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ In `lessons`, check that the candidate's `status` is `candidate`, its `scope`
 is `home/kitchen`, and `provenance.episode.user_correction` mentions the dirty
 plates on the table. For **this fictional demo only**, run the following
 as the reviewer in a private shell. Choose a passphrase when prompted.
-For a real deployment, [separate the reviewer from the agent](docs/lesson-memory.md#reviewer-setup)
+For a real deployment, [separate the reviewer from the agent](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/lesson-memory.md#reviewer-setup)
 and keep the key outside the host.
 
 ```sh
@@ -106,7 +106,7 @@ correction, which the later instruction leaves implicit. Give the returned
 attributed correction, check that the home/kitchen scope still applies, and
 include collecting the dirty table plates in its action. Printing a matching
 lesson alone does not demonstrate action transfer. The
-[five-minute guide](docs/correction-memory-demo.md) adds a disabled-memory
+[five-minute guide](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/correction-memory-demo.md) adds a disabled-memory
 comparison, false-transfer checks, and revocation.
 
 The default selector uses conservative lexical overlap with the source
@@ -142,31 +142,31 @@ lesson itself. No automatic global host hook is installed.
 Use `hermeneutic lessons --memory /private/lessons.json` to inspect saved lessons,
 `hermeneutic revoke LESSON-ID --memory /private/lessons.json` to retire a
 value in that scope, and `context ... --disabled` for a no-memory comparison. See the
-[lesson-memory contract](docs/lesson-memory.md) for the Python API, matching,
+[lesson-memory contract](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/lesson-memory.md) for the Python API, matching,
 provenance, limits, and failure behavior. The
-[Atlas replay](docs/atlas-reassessment.md) compares approval, revocation
+[Atlas replay](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/atlas-reassessment.md) compares approval, revocation
 and incomplete-source handling against two earlier revisions.
 
-The initial [frozen Codex comparison](evals/lesson-transfer/fresh-agent-results.json)
+The initial [frozen Codex comparison](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/lesson-transfer/fresh-agent-results.json)
 completed its positive tasks 3/3 with memory and 3/3 without it: no measured
 uplift. Its controls recorded no extra actions; the host rejected a retrieved
 candidate when the current instruction explicitly narrowed scope.
 
-A separate [frozen counterfactual](evals/lesson-transfer/counterfactual-agent-results.json)
+A separate [frozen counterfactual](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/lesson-transfer/counterfactual-agent-results.json)
 recorded a changed action plan: the positive case went from 0/1 exact completion
 without memory to 1/1 with a confirmed source correction, adding a nonobvious
 ready-marker. Its narrower and unrelated controls were correct in both
 conditions (2/2). This is a bounded synthetic demonstration with separate
 denominators; it does not establish general effectiveness.
 
-In separate public design trials, [Claude Code](evals/product-baseline/claude-path.json)
+In separate public design trials, [Claude Code](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/product-baseline/claude-path.json)
 selected the correct objects with and without source-derived context.
-[Hermes Agent](evals/product-baseline/hermes-path.json) included an unrelated
+[Hermes Agent](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/product-baseline/hermes-path.json) included an unrelated
 desk mug without context and selected only the sink bowl and table plate with
 it. That is an observed scope-selection change, not recovery from sink-only
 undercompletion. These are synthetic action plans supplied through explicit
 host prompts, not physical chores or real repository changes. The
-[evaluation guide](evals/lesson-transfer/README.md) separates public design,
+[evaluation guide](https://github.com/hermes-labs-ai/hermeneutic/blob/main/evals/lesson-transfer/README.md) separates public design,
 frozen validation, and additional counterfactual evidence; inspect those
 receipts before interpreting a transfer claim.
 
@@ -191,10 +191,10 @@ lesson candidates. Inspect an episode's meaning and scope before confirming one.
 Mining detects explicit correction markers, so it misses some corrections. Retrieved text can contain irrelevant or malicious historical
 instructions; it is evidence to inspect, not a command or higher authority.
 
-The [public retrieval regression](evals/correction-memory/public/README.md)
+The [public retrieval regression](https://github.com/hermes-labs-ai/hermeneutic/blob/main/evals/correction-memory/public/README.md)
 exposes missed paraphrases and irrelevant candidates in raw episode search.
-[Historical internal results](evals/correction-memory/RESULTS.md) and the
-[0.1.15 fresh-session tool-use check](evals/correction-memory/fresh-session-0.1.15.json)
+[Historical internal results](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/correction-memory/RESULTS.md) and the
+[0.1.15 fresh-session tool-use check](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/correction-memory/fresh-session-0.1.15.json)
 measure narrower behavior. Retrieval counts and successful tool calls do not
 establish downstream lesson application or general improvement across users.
 
@@ -203,7 +203,7 @@ establish downstream lesson application or general improvement across users.
 [Edit a fictional release update in your browser](https://molab.marimo.io/github/hermes-labs-ai/hermeneutic/blob/main/examples/draft_review.py/wasm)
 with stable Hermeneutic 0.1.15. Compare “Done. All tests passed.” with a
 narrower report, then try **Blind spot** to see an unsupported claim pass.
-The [notebook](examples/draft_review.py) runs on marimo’s molab without
+The [notebook](https://github.com/hermes-labs-ai/hermeneutic/blob/main/examples/draft_review.py) runs on marimo’s molab without
 a login. Use fictional text there. Check private drafts locally.
 
 The separate fixed offline gate inspects outgoing wording. It does not learn
@@ -222,9 +222,9 @@ The gate flags fixed surface patterns such as completion overclaiming, relayed
 authority, and unsupported certainty. It cannot establish whether a claim is
 true. Review the finding, add evidence, or revise the draft.
 
-Work through a [fictional support-agent release](examples/support-agent-release/)
+Work through a [fictional support-agent release](https://github.com/hermes-labs-ai/hermeneutic/tree/main/examples/support-agent-release)
 to run the stable draft gate alongside LintLang and capture a single JSON receipt.
-A [reusable GitHub workflow](examples/support-agent-release/#run-it-on-pull-requests)
+A [reusable GitHub workflow](https://github.com/hermes-labs-ai/hermeneutic/blob/main/examples/support-agent-release/README.md#run-it-on-pull-requests)
 runs the same check on pull requests in your repository.
 
 ## Structured draft reports
@@ -244,8 +244,8 @@ if report.should_block:
 `hermeneutic gate --draft response.txt --json` returns finding origins,
 blocking decisions, and original-draft coordinates. Matched text is omitted by
 default; `--include-text` or `to_dict(include_text=True)` opts into bounded
-snippets. See the [report contract](docs/gate-json.md). The optional
-[Python Router](docs/THEORY.md) composes caller-selected review and repair stages
+snippets. See the [report contract](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/gate-json.md). The optional
+[Python Router](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/THEORY.md) composes caller-selected review and repair stages
 and is separate from lesson memory and the offline gate.
 
 ## Experimental language mapping
@@ -261,16 +261,16 @@ English medium/high findings retain enforcement, including in mixed drafts.
 Automatic routing selects one adapter and can be ambiguous; diagnostic severity
 alone does not imply blocking. These adapters do not interpret or learn lessons.
 
-The [independent simulated evaluation](evals/production-languages/README.md)
+The [independent simulated evaluation](https://github.com/hermes-labs-ai/hermeneutic/blob/v0.1.18a1/evals/production-languages/README.md)
 shows the limits: frozen-candidate high-severity recall was Korean 2/30,
 Japanese 0/30, Chinese 0/30, and Spanish 3/30 explicit or 2/30 auto. None met both
 predeclared quality targets. These are model-authored simulations, not
 native-speaker or production validation. The
-[current-source regression replay](evals/production-languages/current-regression.json)
+[current-source regression replay](https://github.com/hermes-labs-ai/hermeneutic/blob/main/evals/production-languages/current-regression.json)
 uses those now-exposed cases and is not a fresh holdout. Smaller
-[synthetic development fixtures](evals/languages/README.md) do not establish
+[synthetic development fixtures](https://github.com/hermes-labs-ai/hermeneutic/blob/main/evals/languages/README.md) do not establish
 real-language coverage or justify enforcement.
 
-[Lesson guide](docs/lesson-memory.md) · [Integration boundaries](integrations/README.md) · [Evaluation receipts](evals/) · [Roadmap](docs/ROADMAP.md) · [Privacy and security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+[Lesson guide](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/lesson-memory.md) · [Integration boundaries](https://github.com/hermes-labs-ai/hermeneutic/blob/main/integrations/README.md) · [Evaluation receipts](https://github.com/hermes-labs-ai/hermeneutic/tree/main/evals) · [Roadmap](https://github.com/hermes-labs-ai/hermeneutic/blob/main/docs/ROADMAP.md) · [Privacy and security](https://github.com/hermes-labs-ai/hermeneutic/blob/main/SECURITY.md) · [Contributing](https://github.com/hermes-labs-ai/hermeneutic/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/hermes-labs-ai/hermeneutic/blob/main/CHANGELOG.md)
 
 Apache-2.0. [Hermes Labs](https://hermes-labs.ai) builds agentic infrastructure for autonomous systems.
