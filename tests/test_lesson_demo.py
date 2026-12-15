@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import os
+import py_compile
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -109,6 +114,13 @@ def test_synthetic_deterministic_cli_mechanics_and_receipt(tmp_path):
     assert result.returncode == 0, result.stderr + result.stdout
     parsed = json.loads(receipt.read_text())
     assert parsed["stage"] == "current_source_regression"
+    assert parsed["mechanics_executed"]
+    frozen = _runner().load_fixtures()[2]["core_source_freeze"]
+    assert parsed["historical_source_freeze"] == {
+        "expected": {key: frozen[key] for key in ("cli_sha256", "lessons_sha256")},
+        "matches": False,
+    }
+    assert parsed["checks"]["source_identity_matches_after_run"]
     assert parsed["checks"]["evaluated_core_matches_checkout"]
     assert parsed["checks"]["unsigned_confirmation_rejected"]
     assert parsed["checks"]["explicit_interpretation_requires_review"]
@@ -122,8 +134,8 @@ def test_synthetic_deterministic_cli_mechanics_and_receipt(tmp_path):
 
 def test_fixture_tampering_is_detected_before_use(tmp_path, monkeypatch):
     runner = _runner()
-    design, _, protocol = runner.load_fixtures()
-    (tmp_path / "protocol.json").write_text(json.dumps(protocol))
+    design, _, _ = runner.load_fixtures()
+    shutil.copyfile(runner.FIXTURES / "protocol.json", tmp_path / "protocol.json")
     (tmp_path / "design-demo.json").write_text(json.dumps(design) + "tampering")
     monkeypatch.setattr(runner, "FIXTURES", tmp_path)
     with pytest.raises(ValueError, match="Frozen fixture changed"):
@@ -168,3 +180,99 @@ def test_current_regression_rejects_live_and_frozen_modes(mode, monkeypatch):
     with pytest.raises(SystemExit) as error:
         runner.main()
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("mode", ["source_default", "host_interpreted"])
+def test_public_demo_dispatch_uses_selected_context_without_emitting_a_prompt(monkeypatch, mode):
+    runner = _runner()
+    contexts = {"source_default": {"context": "original"}, "host_interpreted": {"context": "interpreted"}}
+    mechanics = Mock(return_value=({"passed": True}, {}, contexts))
+    dispatch = Mock(return_value={"metrics": {"execution_errors": 0}})
+    monkeypatch.setattr(runner, "deterministic", mechanics)
+    monkeypatch.setattr(runner, "run_live", dispatch)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--live-public-demo", "--demo-memory", mode])
+    assert runner.main() == 0
+    dispatch.assert_called_once()
+    assert dispatch.call_args.args[2] == {"public-table-dishes": contexts[mode]}
+    assert dispatch.call_args.kwargs == {"public": True}
+
+
+def test_rewriting_the_protocol_cannot_rebind_the_frozen_hashes(tmp_path, monkeypatch):
+    runner = _runner()
+    _, _, protocol = runner.load_fixtures()
+    protocol["core_source_freeze"]["cli_sha256"] = runner.digest(ROOT / "src/hermeneutic/cli.py")
+    (tmp_path / "protocol.json").write_text(json.dumps(protocol))
+    monkeypatch.setattr(runner, "FIXTURES", tmp_path)
+    with pytest.raises(ValueError, match="Frozen lesson protocol changed"):
+        runner.load_fixtures()
+
+
+def test_current_receipt_cannot_overwrite_frozen_or_existing_files(tmp_path, monkeypatch):
+    runner = _runner()
+    monkeypatch.setattr(runner, "load_fixtures", lambda: pytest.fail("unexpected execution"))
+    existing = tmp_path / "old.json"
+    existing.write_text("keep")
+    for path in (existing, runner.FIXTURES / "new.json"):
+        monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--current-regression", "--receipt", str(path)])
+        with pytest.raises(SystemExit) as error:
+            runner.main()
+        assert error.value.code == 2
+    assert existing.read_text() == "keep"
+
+
+def test_changed_checkout_runs_its_own_cli_and_distinguishes_failures(tmp_path):
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copyfile(SCRIPT, script)
+    fixtures = tmp_path / "evals/lesson-transfer"
+    fixtures.mkdir(parents=True)
+    for name in ("design-demo.json", "frozen-cases.json", "protocol.json"):
+        shutil.copyfile(ROOT / "evals/lesson-transfer" / name, fixtures / name)
+    src = tmp_path / "src/hermeneutic"
+    shutil.copytree(ROOT / "src/hermeneutic", src, ignore=shutil.ignore_patterns("__pycache__"))
+    cli = src / "cli.py"
+    marker = tmp_path / "executed"
+    # Only a real call through the edited CLI can leave the marker.
+    hook = f"""
+_original_main = main
+def main():
+    if sys.argv[1] == "mine":
+        Path({str(marker)!r}).touch()
+    if False and sys.argv[1] == "confirm" and "--signature" not in sys.argv:
+        return 3
+    return _original_main()
+"""
+    modified = cli.read_text(encoding="utf-8") + hook
+    cli.write_text(modified, encoding="utf-8")
+
+    def run(*options, expected):
+        result = subprocess.run(
+            [sys.executable, "-I", str(script), "--current-regression", *options],
+            capture_output=True, text=True, timeout=90,
+        )
+        assert result.returncode == expected, result.stderr + result.stdout
+        receipt = json.loads(result.stdout)
+        assert receipt["historical_source_freeze"]["matches"] is False
+        assert receipt["passed"] is (expected == 0)
+        assert receipt["source_sha256"]["src/hermeneutic/cli.py"] == hashlib.sha256(cli.read_bytes()).hexdigest()
+        return receipt
+
+    stale = run(expected=1)
+    assert not stale["mechanics_executed"] and not marker.exists()
+    assert stale["checks"] == {"evaluated_core_matches_checkout": False}
+    assert "retrieval" not in stale
+
+    current = run("--source", expected=0)
+    assert current["mechanics_executed"] and marker.exists()
+    assert current["package_identity"]["cli_sha256"] == current["source_sha256"]["src/hermeneutic/cli.py"]
+
+    # A behavioral change must fail even with matching checkout hashes.
+    marker.unlink()
+    # Deliberately leave an apparently valid bytecode cache of the good version.
+    timestamp = cli.stat().st_mtime_ns
+    py_compile.compile(str(cli), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    cli.write_text(modified.replace('if False and sys.argv[1]', 'if True  and sys.argv[1]'), encoding="utf-8")
+    os.utime(cli, ns=(timestamp, timestamp))
+    broken = run("--source", expected=1)
+    assert broken["mechanics_executed"] and marker.exists()
+    assert {name for name, ok in broken["checks"].items() if not ok} == {"unsigned_confirmation_rejected"}

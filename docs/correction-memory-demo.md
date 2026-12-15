@@ -163,10 +163,39 @@ and unrelated controls were correct in both conditions (2/2). The denominators
 are separate from the original frozen comparison. This synthetic action-plan
 change does not establish general effectiveness or real-user impact.
 
-From a source checkout, run `python scripts/check-lesson-demo.py --source --current-regression` for
-local mechanics, or follow the evaluation guide to select an installed wheel
-interpreter and an explicit receipt path. Host runs require the selected agent,
-provider access, and its own recorded evidence.
+## Check current source separately
+
+From the checkout root, run the offline mechanics on the exposed synthetic
+cases. The [runner](../scripts/check-lesson-demo.py) uses disposable test
+stores and requires OpenSSH signing support.
+
+```sh
+run_dir=$(mktemp -d) &&
+  python scripts/check-lesson-demo.py --source --current-regression \
+    --receipt "$run_dir/current-regression.json"
+```
+
+Use a fresh receipt path outside the frozen evaluation directory. To test
+an installed wheel against this checkout, replace `--source` with
+`--python /path/to/wheel-venv/bin/python`. Check these fields in the
+`current_source_regression` receipt.
+
+- `source_sha256` records the checkout hashes. `package_identity` records
+  what the selected interpreter loaded. If the CLI, lesson module or miner
+  differs, the runner exits unsuccessfully with `mechanics_executed` set to
+  `false` before running the cases.
+- `historical_source_freeze.matches` compares the selected CLI and lesson
+  module with the [original protocol](../evals/lesson-transfer/protocol.json).
+  A mismatch here is expected after source changes. It can coexist with a
+  passing checkout regression.
+- `passed` requires a checkout match and passing mechanics. Inspect `checks`
+  for failures. Replaying these examples cannot establish fresh transfer
+  results or measure human judgment.
+
+For [historical replay](../evals/lesson-transfer/README.md#historical-replay),
+use the original runner and package together. Keep the frozen protocol and
+results unchanged. Host runs require the selected agent, provider access,
+and their own recorded evidence.
 
 ## Separate raw-episode replay
 
