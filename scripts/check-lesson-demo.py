@@ -773,14 +773,13 @@ def main() -> int:
             if not demo_contexts:
                 print(receipt["limitations"][0], file=sys.stderr)
                 return 1
-            demo_context = demo_contexts[args.demo_memory]
             print(
                 action_prompt(
                     design["later_instruction"],
                     "wash selected dirty dishes",
                     design["world"],
                     design["teaching"]["scope"],
-                    demo_context if args.emit_demo_prompt == "with_memory" else None,
+                    demo_contexts[args.demo_memory] if args.emit_demo_prompt == "with_memory" else None,
                 )
             )
             return 0 if receipt["passed"] else 1
@@ -815,7 +814,7 @@ def main() -> int:
             public_result = run_live(
                 workspace,
                 {"cases": [public_case]},
-                {public_case["id"]: demo_context},
+                {public_case["id"]: demo_contexts[args.demo_memory]},
                 protocol,
                 args.live_receipt.with_name("public-dishes-agent-results.json"),
                 public=True,

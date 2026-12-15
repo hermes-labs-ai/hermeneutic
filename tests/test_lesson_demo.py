@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -179,6 +180,22 @@ def test_current_regression_rejects_live_and_frozen_modes(mode, monkeypatch):
     with pytest.raises(SystemExit) as error:
         runner.main()
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("mode", ["source_default", "host_interpreted"])
+def test_public_demo_dispatch_uses_selected_context_without_emitting_a_prompt(monkeypatch, mode):
+    runner = _runner()
+    contexts = {"source_default": {"context": "original"}, "host_interpreted": {"context": "interpreted"}}
+    mechanics = Mock(return_value=({"passed": True}, {}, contexts))
+    dispatch = Mock(return_value={"metrics": {"execution_errors": 0}})
+    monkeypatch.setattr(runner, "deterministic", mechanics)
+    monkeypatch.setattr(runner, "run_live", dispatch)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--live-public-demo", "--demo-memory", mode])
+    assert runner.main() == 0
+    dispatch.assert_called_once()
+    assert dispatch.call_args.args[2] == {"public-table-dishes": contexts[mode]}
+    assert dispatch.call_args.kwargs == {"public": True}
+
 
 def test_rewriting_the_protocol_cannot_rebind_the_frozen_hashes(tmp_path, monkeypatch):
     runner = _runner()
