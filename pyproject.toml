@@ -73,6 +73,8 @@ packages = ["src/hermeneutic"]
 
 [tool.hatch.build.targets.sdist]
 include = [
+    "skills/hermeneutic-gate/SKILL.md",
+    ".agents/skills/hermeneutic/SKILL.md",
     "src/",
     "tests/",
     "examples/",
