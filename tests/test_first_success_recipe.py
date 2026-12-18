@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -240,3 +241,21 @@ def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(caps
     assert match["provenance"]["evidence"] == "triple-id-1"
     assert "dirty plates on the table" in match["lesson"]
     assert match["lesson"] == match["provenance"]["episode"]["user_correction"]
+
+
+def test_agent_skills_point_to_the_stable_gate_install():
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    recipe = readme.split("## Try the gate\n", 1)[1].split("\n## ", 1)[0]
+    install = re.search(r"^python -m pip install (hermeneutic==\S+)$", recipe, re.MULTILINE)
+    assert install is not None
+    for folder in ("skills/hermeneutic-gate", ".agents/skills/hermeneutic"):
+        skill = (REPO_ROOT / folder / "SKILL.md").read_text(encoding="utf-8")
+        assert f"name: {Path(folder).name}\n" in skill
+        commands = [
+            shlex.split(line)
+            for line in skill.splitlines()
+            if line.startswith("python -m pip install ")
+        ]
+        assert commands == [["python", "-m", "pip", "install", install[1]]]
+        command = f"npx skills add hermes-labs-ai/hermeneutic --skill {Path(folder).name}"
+        assert command in recipe.splitlines()

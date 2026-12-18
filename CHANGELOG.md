@@ -6,6 +6,7 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ### Fixed
 
+- Document the separate Python CLI setup in the standalone draft skill and show how to select either agent skill. Include both skill files in the source distribution for the setup tests.
 - Keep CodeMeta version and package identifiers aligned with the source release.
 
 ## [0.1.18a1] — 2026-12-14

@@ -227,6 +227,25 @@ to run the stable draft gate alongside LintLang and capture a single JSON receip
 A [reusable GitHub workflow](https://github.com/hermes-labs-ai/hermeneutic/blob/main/examples/support-agent-release/README.md#run-it-on-pull-requests)
 runs the same check on pull requests in your repository.
 
+### Use the gate from an agent
+
+Run the stable CLI check above in the shell your agent uses. If your host
+supports Agent Skills, choose **one** skill. The installer adds the
+skill instructions. Your agent also needs `hermeneutic` on its `PATH`.
+
+For [draft checks only](https://github.com/hermes-labs-ai/hermeneutic/blob/main/skills/hermeneutic-gate/SKILL.md), with no session logs:
+
+```bash
+npx skills add hermes-labs-ai/hermeneutic --skill hermeneutic-gate
+```
+
+For [draft checks and keyword recall](https://github.com/hermes-labs-ai/hermeneutic/blob/main/.agents/skills/hermeneutic/SKILL.md),
+start with the included fictional correction:
+
+```bash
+npx skills add hermes-labs-ai/hermeneutic --skill hermeneutic
+```
+
 ## Structured draft reports
 
 The optional structured interface uses the same gate without parsing terminal
