@@ -10,7 +10,7 @@
     "evals/production-languages/results.json": "cbe435f3d3008b185651d3f2c3801e35df2e3a4899dca5ad088eb8cc4ab21132",
     "evals/production-languages/manifest.json": "2ad602f706b1bed57d1c08e7f66232f52842c575b907a286b25efa2cf4b628b7",
     "src/hermeneutic/__init__.py": "bd7977c2db6f1486dbfb17dffb83f7a3d84a8f1fab32c03745bf1f5255e6bff9",
-    "src/hermeneutic/cli.py": "c497318c915aad1c9f0c8c1891ae98210d2982301a518958b5e0bc9cf5177cc5",
+    "src/hermeneutic/cli.py": "850abe2ea69209112e13ce36f37f0960275ca9ea70334afd9cdbf702b3fee8cc",
     "src/hermeneutic/compile.py": "c237abd8d0214952ae5481e7c02f37baab1270d6b2782ff630ff9fbe6411eb78",
     "src/hermeneutic/gates/__init__.py": "d5bc5bb47e6b59b151f2b45d90e2d9af0a0ec28d01a10f750391f68d5965e3f5",
     "src/hermeneutic/gates/regex.py": "24a70e1239e36922f0fa5093dcd43b9a07f1bc18d23157b18e4aacea09072276",

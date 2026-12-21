@@ -7,6 +7,10 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 ### Fixed
 
 - Keep CodeMeta version and package identifiers aligned with the source release.
+- `hermeneutic bucket` reports a missing or unreadable triples file, invalid
+  UTF-8, invalid JSON, or a line that is not a JSON object as one `ERROR:` line
+  with exit status 2, as `hermeneutic inspect` does, in place of a traceback.
+  Records separated by bare carriage returns still read as before.
 
 ## [0.1.18a1] — 2026-12-14
 
