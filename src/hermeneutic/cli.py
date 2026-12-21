@@ -137,12 +137,15 @@ def _cmd_bucket(args: argparse.Namespace) -> int:
     n = 0
     safe_path = ascii(str(args.triples))
     try:
-        with open(args.triples, "rb") as f:
+        # latin-1 maps each byte to one character, so universal newlines split on \n, \r\n
+        # and a bare \r as the old text reader did, while UTF-8 is still checked per line
+        # (no UTF-8 sequence contains the bytes 0x0A or 0x0D).
+        with open(args.triples, encoding="latin-1", newline=None) as f:
             for line_number, raw in enumerate(f, start=1):
                 reason = ""
                 text = ""
                 try:
-                    line = raw.decode("utf-8").strip()
+                    line = raw.encode("latin-1").decode("utf-8").strip()
                 except UnicodeDecodeError:
                     reason = "invalid UTF-8"
                 else:
@@ -150,7 +153,9 @@ def _cmd_bucket(args: argparse.Namespace) -> int:
                         continue
                     try:
                         d = json.loads(line)
-                    except (json.JSONDecodeError, RecursionError):
+                    # JSONDecodeError is a ValueError; some decoder failures (an integer
+                    # past the digit limit) raise a plain ValueError
+                    except (ValueError, RecursionError):
                         reason = "invalid JSON"
                     else:
                         if not isinstance(d, dict):

@@ -79,3 +79,50 @@ def test_bucket_reports_the_line_and_reason_for_a_bad_record(bad_line, reason, t
     assert main(["bucket", str(source)]) == 2
 
     _assert_one_error_line(capsys, ascii(str(source)), "line 3", reason)
+
+
+@pytest.mark.parametrize("separator", [b"\n", b"\r\n", b"\r"])
+def test_bucket_reads_records_split_by_any_newline(separator, tmp_path, capsys):
+    # the old text reader used universal newlines, so a bare \r separated records too
+    source = tmp_path / "triples.jsonl"
+    records = [_line("no scope creep"), _line("café — don't change the test"), _line("plain")]
+    source.write_bytes(separator.join(r.encode("utf-8") for r in records) + separator)
+
+    assert main(["bucket", str(source)]) == 0
+
+    result = capsys.readouterr()
+    assert result.err == ""
+    assert "total: 3" in result.out
+
+
+def test_bucket_reports_a_bad_record_after_a_bare_carriage_return_by_its_line(tmp_path, capsys):
+    source = tmp_path / "triples.jsonl"
+    source.write_bytes(_line("no scope creep").encode() + b"\r\rnot json\r")
+
+    assert main(["bucket", str(source)]) == 2
+
+    _assert_one_error_line(capsys, "line 3", "invalid JSON")
+
+
+def test_bucket_reports_a_plain_value_error_from_the_decoder(tmp_path, capsys):
+    # an integer past the digit limit raises ValueError, not JSONDecodeError
+    source = tmp_path / "triples.jsonl"
+    source.write_bytes(b'{"user_correction": "x", "n": ' + b"1" * 5000 + b"}\n")
+
+    assert main(["bucket", str(source)]) == 2
+
+    _assert_one_error_line(capsys, ascii(str(source)), "line 1", "invalid JSON")
+
+
+def test_bucket_reports_any_value_error_from_json_loads(monkeypatch, tmp_path, capsys):
+    source = tmp_path / "triples.jsonl"
+    source.write_text(_line("no scope creep") + "\n", encoding="utf-8")
+
+    def refuse(_text, *args, **kwargs):
+        raise ValueError("decoder refused the input")
+
+    monkeypatch.setattr("hermeneutic.cli.json.loads", refuse)
+
+    assert main(["bucket", str(source)]) == 2
+
+    _assert_one_error_line(capsys, "line 1", "invalid JSON")
