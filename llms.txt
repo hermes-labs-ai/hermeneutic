@@ -1,38 +1,38 @@
-# hermeneutic repository — preview v0.1.16a2
+# hermeneutic repository — preview v0.1.18a1
 
 Hermeneutic provides attributed, scoped lesson memory for coding agents. The target behavior is that a human's scope correction changes a fresh agent's relevant action on a later analogous instruction without the human repeating the lesson.
 
-An episode is original evidence. By default, learn derives a verbatim source-correction candidate with the original instruction as a cue. Inspect and confirm it for an integration-owned scope without retyping the correction as a second rule. Context returns confirmed candidate lessons for a later instruction. The host agent judges semantic applicability and acts under the current instruction. Optional host-supplied interpretation remains explicit; the package does not synthesize lessons with a model or understand arbitrary paraphrases.
+An episode is original evidence. By default, learn derives a verbatim source-correction candidate with the original instruction as a cue. A human reviewer signs the proposed lesson for an integration-owned scope. Context returns confirmed candidate lessons for a later instruction. The host agent judges semantic applicability and acts under the current instruction. Optional host-supplied interpretation remains explicit; the package does not synthesize lessons with a model or understand arbitrary paraphrases.
 
 ## Install
 
 ```sh
-python3 -m pip install hermeneutic==0.1.16a2
+python3 -m pip install hermeneutic==0.1.18a1
 ```
 
-Python 3.10+; no required Python runtime dependencies or model calls for lesson memory. Source builds use hatchling>=1.24. This is a lesson-memory preview, not the stable release. The exact version pin selects the prerelease without --pre; stable 0.1.15 remains available. Language mapping in the separate draft gate is experimental and advisory.
+Python 3.10+ with no required Python runtime dependencies or model calls for lesson memory. Approval requires OpenSSH signing and /usr/bin/ssh-keygen verification. Source builds use hatchling>=1.33.0. This is a lesson-memory preview, not the stable release. The exact version pin selects the prerelease without --pre; the stable release is listed separately at https://pypi.org/project/hermeneutic/. Language mapping in the separate draft gate is experimental and advisory.
 
 ## Primary workflow: learn, context, apply
 
-Canonical example: the human says “wash the dishes,” the agent washes only sink dishes, and the human corrects it to include dirty table plates. Learn preserves that correction as a candidate. Inspect and confirm it once. A fresh invocation later receives “wash the dishes after supper” without the plates rule; context supplies the attributed correction for the agent to check and apply.
+Canonical example: the human says “wash the dishes,” the agent washes only sink dishes, and the human corrects it to include dirty table plates. Learn preserves that correction as a candidate. Leave approval to the human reviewer. A fresh invocation later receives “wash the dishes after supper” without the plates rule; context supplies the attributed correction for the agent to check and apply.
 
 ```sh
 hermeneutic learn --triples /private/triples.jsonl --evidence triple-id-1 \
   --scope home/kitchen --memory /private/lessons.json
 hermeneutic lessons --memory /private/lessons.json
-hermeneutic confirm LESSON-ID --memory /private/lessons.json
+# The trusted host applies a human reviewer’s detached signature before context retrieval.
 hermeneutic context 'Wash the dishes after supper.' --scope home/kitchen \
   --memory /private/lessons.json
 hermeneutic revoke LESSON-ID --memory /private/lessons.json
 ```
 
 - `learn` derives a source_verbatim candidate from original correction evidence, retaining fingerprints, exact scope, and the source instruction cue. Candidates cannot contribute context until confirmed.
-- `lessons --memory <file>` inspects candidate, active, and revoked records. `confirm <id> --memory <file>` enables an inspected candidate; it does not decide applicability to a later task.
-- Optional --lesson and --when allow explicit host-supplied interpretation and instruction examples. Neither path mutates the fixed draft gate or infers a rule with a model.
+- `lessons --memory <file>` inspects candidate, active, and revoked records. The trusted host generates a review request with `review <id> --memory <file>`. Only a human reviewer signs the original request, including its final newline, under the hermeneutic namespace. The host applies `confirm <id> --memory <file> --signature <path>` against the fixed <file>.reviewers policy (OpenSSH principal reviewer). Never give an agent access to signing keys or the ability to replace policy, store or parent directories. Audit legacy active records before use. See docs/lesson-memory.md.
+- Optional --lesson and --when allow explicit host-supplied interpretation and instruction examples. Both paths create candidates. Clipped corrections and ambiguous 800-character excerpts cannot authorize a lesson.
 - `context <instruction> --scope <scope> --memory <file>` returns confirmed candidates and attributed source context. Add --disabled for a no-memory comparison.
-- `revoke <id> --memory <file>` retains an inspectable record and stops its use in context.
+- `revoke <id> --memory <file>` retains an inspectable record and blocks its normalized value in that scope, including cosmetic variants. Restoring a blocked value requires --reinstate on both review and confirm and a fresh signature.
 - Conservative lexical matching uses instruction cues, with exact scope isolation. “Wash up after supper” may abstain when its source cue is only “wash the dishes”; host-provided extra cues are explicit. Sparse cues can produce weak_match=true and misleading topic matches. Matching words can still be inappropriate for a particular task. The current human instruction overrides historical corrections.
-- The host owns candidate inspection/confirmation, optional interpretation, context delivery, semantic applicability judgment, and downstream action. A generic AGENTS.md instruction may request context retrieval; it should not repeat the lesson being tested. No automatic host hook is installed.
+- The trusted host owns proposal handling and context delivery. The agent checks applicability before acting. A generic AGENTS.md instruction may request context retrieval; it should not repeat the lesson being tested. No automatic host hook is installed.
 
 README.md and docs/correction-memory-demo.md provide a copy-pastable fictional episode and walkthrough. docs/lesson-memory.md defines the API, matching, provenance, and errors. Action transfer requires inspection of changed behavior or artifacts plus false-transfer checks; a retrieved lesson or successful tool call alone is insufficient evidence.
 

@@ -1,12 +1,15 @@
-"""Exercise the first-success gate recipe and its offline behavior."""
+"""Exercise the published correction-memory and draft-gate quickstarts."""
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+from hermeneutic import review_request
 from hermeneutic.cli import main
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -184,16 +187,56 @@ def test_readme_publishes_the_first_success_recipe():
     assert "Unreadable or non-text input exits `2`" in recipe
 
 
-def test_readme_first_success_install_pins_the_packaged_release():
-    import re
-
+def test_readme_pins_stable_gate_and_packaged_preview_separately():
     from hermeneutic import __version__
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    start = readme.index("## Try the gate")
-    recipe = readme[start:readme.index("\n## ", start + 1)]
-    installs = re.findall(r"^.*pip install hermeneutic.*$", recipe, re.MULTILINE)
-    assert installs, "First-success recipe must publish an install command"
-    for line in installs:
-        expected = __version__
-        assert f"hermeneutic=={expected}" in line, line
+    for heading, version in (
+        ("Try correction memory", __version__),
+        ("Try the gate", "0.1.17"),
+    ):
+        recipe = readme.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+        installs = re.findall(r"^.*pip install hermeneutic.*$", recipe, re.MULTILINE)
+        assert installs == [f"python -m pip install hermeneutic=={version}"]
+
+
+def test_readme_correction_memory_quickstart_retrieves_the_confirmed_source(capsys, tmp_path, sign_review):
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    recipe = readme.split("## Try correction memory\n", 1)[1].split("\n## ", 1)[0]
+    confirmation = re.search(r"^hermeneutic confirm (lesson-[0-9a-f]{24})\s", recipe, re.MULTILINE)
+    assert confirmation is not None, "The packaged demo needs a runnable confirmation command"
+    lesson_id = confirmation[1]
+
+    demo_dir = tmp_path.resolve()
+    sessions = str(demo_dir / "sessions")
+    triples = str(demo_dir / "triples.jsonl")
+    memory = ["--memory", str(demo_dir / "lessons.json")]
+    scope = ["--scope", "home/kitchen"]
+    assert main(["demo", "--scenario", "dishes", "--out", sessions]) == 0
+    assert main(["mine", sessions, "--format", "openai", "--glob", "*.json", "--out", triples]) == 0
+    assert main(["learn", "--triples", triples, "--evidence", "triple-id-1", *scope, *memory]) == 0
+    capsys.readouterr()
+
+    assert main(["lessons", *memory]) == 0
+    candidate, = json.loads(capsys.readouterr().out)["lessons"]
+    assert candidate["status"] == "candidate"
+    assert candidate["id"] == lesson_id
+
+    assert f"hermeneutic review {lesson_id}" in recipe
+    assert 'ssh-keygen -Y sign -n hermeneutic' in recipe
+    assert '--signature "$demo_dir/request.sig"' in recipe
+    assert main(["review", lesson_id, *memory]) == 0
+    request = capsys.readouterr().out
+    assert request.encode("ascii") == review_request(lesson_id, memory=demo_dir / "lessons.json")
+    assert request.endswith("\n") and json.loads(request)["record"] == candidate
+    signature = sign_review(demo_dir / "lessons.json", lesson_id)
+    assert main(["confirm", lesson_id, *memory, "--signature", str(signature)]) == 0
+    capsys.readouterr()
+    assert main(["context", "Wash the dishes after supper.", *scope, *memory]) == 0
+    match, = json.loads(capsys.readouterr().out)["matches"]
+    assert match["status"] == "active"
+    assert match["id"] == lesson_id
+    assert match["scope"] == "home/kitchen"
+    assert match["provenance"]["evidence"] == "triple-id-1"
+    assert "dirty plates on the table" in match["lesson"]
+    assert match["lesson"] == match["provenance"]["episode"]["user_correction"]

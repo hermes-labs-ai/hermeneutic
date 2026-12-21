@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from hermeneutic import compile as compiler
+from hermeneutic.triples import CORRECTION_CAP
 
 
 def keyword_scores(query: str, documents: list[str]) -> list[float]:
@@ -133,9 +134,9 @@ def recall(
                 "session": triple.session[:128],
                 "timestamp": str(triple.timestamp)[:64],
                 "prompt_preview": triple.orig_prompt[:240],
-                "correction_preview": triple.user_correction[:800],
+                "correction_preview": triple.user_correction[:CORRECTION_CAP],
                 "prompt_truncated": len(triple.orig_prompt) > 240,
-                "correction_truncated": len(triple.user_correction) > 800,
+                "correction_truncated": triple.correction_truncated,
             }
         )
     return matches

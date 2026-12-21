@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:870f3dc0-fa75-407c-95f4-9eedc5f55d60",
+  "serialNumber": "urn:uuid:e6b7776f-345e-4b0f-b4f6-c752a9ef5521",
   "version": 1,
   "metadata": {
     "tools": [
@@ -13,9 +13,9 @@
     ],
     "component": {
       "type": "library",
-      "bom-ref": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.16a2",
+      "bom-ref": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.18a1",
       "name": "hermeneutic",
-      "version": "0.1.16a2",
+      "version": "0.1.18a1",
       "description": "Carry scoped correction lessons into later agent tasks and check outgoing claims with a deterministic English gate.",
       "licenses": [
         {
@@ -24,7 +24,7 @@
           }
         }
       ],
-      "purl": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.16a2",
+      "purl": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.18a1",
       "externalReferences": [
         {
           "type": "vcs",
@@ -36,12 +36,12 @@
         }
       ]
     },
-    "timestamp": "2026-10-20T19:12:16.717196Z"
+    "timestamp": "2026-12-14T15:18:51.734775Z"
   },
   "components": [],
   "dependencies": [
     {
-      "ref": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.16a2",
+      "ref": "pkg:github/hermes-labs-ai/hermeneutic@v0.1.18a1",
       "dependsOn": []
     }
   ]

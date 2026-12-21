@@ -2,8 +2,9 @@
 
 ## Incoming lesson context
 
-Install `hermeneutic==0.1.16a2` where Hermes Agent's shell tools can invoke it.
-Derive, inspect, and confirm a source-correction candidate with the
+Install `hermeneutic==0.1.18a1` where Hermes Agent's shell tools can invoke it.
+Keep signing keys and memory writes outside the agent's permissions.
+Have a human reviewer approve the candidate as shown in the
 [dishes walkthrough](../docs/correction-memory-demo.md), without retyping the
 correction into a second rule. Then give a fresh Hermes Agent session the
 generic instruction from the
@@ -39,7 +40,7 @@ Install `hermeneutic` into the same Python environment as Hermes Agent, then
 enable the discovered plugin:
 
 ```bash
-python3 -m pip install hermeneutic==0.1.16a2
+python3 -m pip install hermeneutic==0.1.18a1
 hermes plugins enable hermeneutic
 ```
 

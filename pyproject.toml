@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hermeneutic"
-version = "0.1.16a2"
+version = "0.1.18a1"
 description = "Carry scoped correction lessons into later agent tasks and check outgoing claims with a deterministic English gate."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -89,6 +89,7 @@ include = [
     "release.json",
     "BACKLOG.md",
     "CITATION.cff",
+    "codemeta.json",
     "CLAUDE.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",

@@ -18,8 +18,14 @@ def verify(root: Path) -> str:
     assert f'version: "{version}"' in (root / "CITATION.cff").read_text()
     for name in (".zenodo.json", "gemini-extension.json", "qwen-extension.json"):
         assert json.loads((root / name).read_text())["version"] == version, name
+    codemeta = json.loads((root / "codemeta.json").read_text())
+    assert codemeta["version"] == version, "codemeta.json version"
+    assert f"https://pypi.org/project/hermeneutic/{version}/" in codemeta["identifier"], "codemeta.json identifier"
     sbom = json.loads((root / "sbom.cdx.json").read_text())
-    assert sbom["metadata"]["component"]["version"] == version
+    component = sbom["metadata"]["component"]
+    assert component["version"] == version
+    assert component["purl"] == component["bom-ref"] == f"pkg:github/hermes-labs-ai/hermeneutic@v{version}"
+    assert sbom["dependencies"] == [{"ref": component["bom-ref"], "dependsOn": []}]
     assert f"## [{version}]" in (root / "CHANGELOG.md").read_text()
     assert f"hermeneutic=={version}" in (root / "README.md").read_text()
     assert metadata["runtime_dependencies"] == []
@@ -29,6 +35,7 @@ def verify(root: Path) -> str:
     assert metadata["language_mapping"]["status"] == "experimental_advisory"
     assert metadata["language_mapping"]["real_language_coverage"] == "unvalidated"
     for path in (metadata["release_contract"], metadata["roadmap"],
+                 metadata["lesson_memory"]["replay"], metadata["lesson_memory"]["assessment"],
                  metadata["language_mapping"]["evidence"], metadata["correction_memory"]["evidence"]):
         assert (root / path).is_file(), path
     return version

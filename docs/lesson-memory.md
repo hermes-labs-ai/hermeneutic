@@ -11,11 +11,40 @@ inspectable **candidate**, using its original task as a retrieval example. The
 candidate cannot appear in context until explicitly confirmed. This is source
 preservation, not model interpretation or inferred operational meaning.
 
-A user or host that has interpreted the correction can instead supply
-`--lesson` and representative `--when` examples. That explicit interpretation
-is stored as active and attributed as `host_supplied`. Neither path promotes
-raw logs automatically. Mining, selecting evidence, confirming a candidate,
-and inserting context are explicit operations.
+A user or host may supply an interpretation with `--lesson` and examples with
+`--when`. This also creates a candidate, attributed as `host_supplied`. Both
+paths require signed approval before a new lesson can contribute context.
+
+## Reviewer setup
+
+The operator chooses the exact memory path and scope. Use a trusted host
+account to own the memory, its parent directory, installed code and policy.
+Run the agent with separate permissions. Give it only the context it needs.
+For example, a host can call `learn_lesson`, apply a human reviewer’s signature
+with `confirm_lesson`, then pass `render_context` output to an agent. The host must pin
+the path and scope instead of accepting arbitrary stores from the agent.
+
+The verifier uses `/usr/bin/ssh-keygen -Y verify` with a ten-second timeout.
+The signer needs OpenSSH `ssh-keygen -Y sign`. The policy is limited to
+64 KiB and the detached signature to 16 KiB.
+
+The reviewer keeps a dedicated signing key on a separate, trusted device or
+account. Do not expose the key, a signing service or its SSH agent socket
+to the autonomous agent. On the trusted host, provision an OpenSSH allowed
+signers file at the memory filename plus `.reviewers`, for example
+`/private/lessons.json.reviewers`. Use the principal `reviewer` followed by
+the reviewer's verified **public** key, for example
+`reviewer ssh-ed25519 <base64-public-key>`. Keep the policy and its parent
+out of the agent's write access.
+
+The signature establishes that an allowed key approved these bytes. It
+cannot prove that a person read them. Someone who can replace the store,
+roll back state, change the policy or run code as the trusted host can defeat
+this boundary. Do not expose a generic file writer, an older package version,
+or an unrestricted shell as that account. This is a check on activation,
+not a signed history or a guarantee against direct edits. When upgrading,
+audit old active records before trusting the store. Complete legacy actives
+can still be returned without a new signature.
 
 ## Try the fictional kitchen example
 
@@ -35,11 +64,32 @@ lesson_id="$(printf '%s' "$learned" | python3 -c 'import json, sys; print(json.l
 hermeneutic lessons --memory "$demo_dir/lessons.json"
 ```
 
-Inspect the source correction, attribution, scope, and example before activating
-the candidate:
+For this demo only, run as the reviewer with a disposable key in the private
+demo directory. Choose a passphrase when prompted. Real stores use the
+separate accounts and verified public key described above.
 
 ```sh
-hermeneutic confirm "$lesson_id" --memory "$demo_dir/lessons.json"
+ssh-keygen -t ed25519 -f "$demo_dir/demo-key"
+printf 'reviewer %s\n' "$(cat "$demo_dir/demo-key.pub")" > "$demo_dir/lessons.json.reviewers"
+hermeneutic review "$lesson_id" --memory "$demo_dir/lessons.json" > "$demo_dir/request"
+python3 -m json.tool "$demo_dir/request"
+```
+
+Inspect the action, memory path, scope, lesson, task examples and original
+correction. Treat the displayed text as untrusted evidence. For a real
+approval, transfer the private request to the reviewer, who checks it against
+the original source. If approved, sign the **original bytes**, including the
+final newline. Return only the detached signature to the trusted host.
+
+```sh
+ssh-keygen -Y sign -n hermeneutic -f "$demo_dir/demo-key" "$demo_dir/request"
+```
+
+Apply the signature to the same store. Its revision and content are bound
+to the request, so after a change, review a fresh request and sign it again.
+
+```sh
+hermeneutic confirm "$lesson_id" --memory "$demo_dir/lessons.json" --signature "$demo_dir/request.sig"
 hermeneutic context 'Wash the dishes after supper.' \
   --scope home/kitchen --memory "$demo_dir/lessons.json"
 ```
@@ -59,11 +109,37 @@ hermeneutic context 'Wash the dishes after supper.' \
 hermeneutic revoke "$lesson_id" --memory "$demo_dir/lessons.json"
 ```
 
-`--disabled` returns empty context without opening the memory. Revocation
-preserves the lesson and original evidence as a tombstone, excluding it from
-later retrieval. Repeating `learn` or `confirm` cannot silently reactivate the
-revoked identity. To supersede a lesson, revoke it and teach a new interpretation;
-the old evidence remains inspectable.
+`--disabled` returns empty context without opening the memory.
+
+## Revocation and reinstatement
+
+Revocation retains the evidence and excludes equivalent lessons in the
+same exact scope. The refusal follows the lesson text across corpus changes,
+re-mining, row order, attribution and different task examples. It uses
+Unicode NFKC normalization and case folding. It keeps alphanumerics,
+mathematical symbols, hyphens before digits and decimal separators between digits.
+If none remain, it uses the trimmed normalized text. Changes
+to spaces, punctuation and case therefore often collapse to the same value.
+This can conflate distinct terms such as `C#` and `C`. It cannot reliably
+detect paraphrases. Even a new wording requires a reviewer signature.
+
+If an old store contains active and revoked copies of a value, inspect
+their IDs with `lessons`. A conflicting active copy appears revoked and stays
+out of context until explicitly reinstated. Incomplete historical actives
+appear as candidates unless revoked. Inspection does not write the file.
+A subsequent update persists the effective statuses. Repeating `learn` for an identical ID returns
+the stored record. To approve a genuinely different corrected lesson,
+submit it with fresh evidence and follow the regular review flow.
+
+To deliberately restore one blocked or revoked ID, use `--reinstate` on
+**both** `review` and `confirm`. Check the reinstatement action and sign the
+new request as above. This exception covers only that ID. Later variants still require reinstatement. An ordinary approval cannot authorize reinstatement.
+
+```sh
+hermeneutic review "$lesson_id" --memory "$demo_dir/lessons.json" --reinstate > "$demo_dir/restore"
+# After the reviewer checks and signs the restore request:
+hermeneutic confirm "$lesson_id" --memory "$demo_dir/lessons.json" --reinstate --signature "$demo_dir/restore.sig"
+```
 
 ## Supply an interpreted meaning once
 
@@ -75,12 +151,11 @@ hermeneutic learn --triples "$demo_dir/triples.jsonl" --evidence triple-id-1 \
   --scope home/kitchen --memory "$demo_dir/lessons.json" \
   --lesson 'Washing up includes collecting and washing dirty plates on the table, not only dishes already in the sink.' \
   --when 'wash the dishes' --when 'wash up after supper'
-hermeneutic context 'Wash up after supper.' \
-  --scope home/kitchen --memory "$demo_dir/lessons.json"
 ```
 
-This path records a `host_supplied` interpretation as active. Omitted `--when`
-uses the original prompt; omitted `--lesson` uses the source candidate path.
+Review and sign this new `host_supplied` candidate using its own ID.
+Omitting `--when` uses the original prompt. Omitting `--lesson` uses the
+source candidate path.
 If a legacy episode lacks an original prompt, the caller must supply a task
 example. Teaching does not add a gate rule, invoke an LLM, or alter the original
 correction corpus.
@@ -126,11 +201,14 @@ from context or model output into memory and no recursive conditioning loop.
 ## Python API and JSON output
 
 ```python
+from pathlib import Path
+
 from hermeneutic import (
     confirm_lesson,
     inspect_lessons,
     learn_lesson,
     render_context,
+    review_request,
     revoke_lesson,
 )
 
@@ -139,8 +217,10 @@ candidate = learn_lesson(
     scope="project/parser", memory="lessons.json",
 )
 inspection = inspect_lessons(memory="lessons.json")
-# After the host has inspected the candidate:
-confirm_lesson(candidate["id"], memory="lessons.json")
+request = review_request(candidate["id"], memory="lessons.json")
+Path("request").write_bytes(request)  # In a private host directory
+# Pause until the reviewer inspects and signs the exact request.
+confirm_lesson(candidate["id"], memory="lessons.json", signature="request.sig")
 result = render_context(
     "Repair the request parser today.",
     scope="project/parser", memory="lessons.json",
@@ -150,7 +230,9 @@ revoke_lesson(candidate["id"], memory="lessons.json")
 ```
 
 `learn_lesson(*, triples, evidence, scope, memory, lesson=None, when=None)` returns
-the lesson record. `confirm_lesson(id, *, memory)` and
+the lesson record. `review_request(id, *, memory, reinstate=False)` returns
+the exact bytes to sign, matching redirected CLI `review` output.
+`confirm_lesson(id, *, memory, signature, reinstate=False)` and
 `revoke_lesson(id, *, memory)` return its resulting record.
 `recall_lessons(instruction, *, scope, memory, limit=3, disabled=False)` returns
 bounded matches. `render_context` takes the same arguments and returns
@@ -165,14 +247,12 @@ diagnostic and no raw private content or exception body.
 
 Stored records contain `id`, `version`, `status`, `interpretation`, `scope`,
 `lesson`, `when`, and `provenance`. Status is `candidate`, `active`, or `revoked`;
-interpretation is `source_verbatim` or `host_supplied`. The stable ID hashes the
+interpretation is `source_verbatim` or `host_supplied`. An explicitly
+restored record also carries `"reinstated": true` while active. The stable ID hashes the
 version, attribution, scope, lesson, examples, and provenance. Confirming or
 revoking changes status without changing that identity. Exact repeated teaching
 is idempotent; changing the source corpus fingerprint or interpreted content
-creates a different identity. A source-verbatim candidate with a truncated
-correction snapshot cannot be confirmed: omitted text could contain a scope
-exception. The caller must review the original source and supply an explicit
-interpretation instead.
+creates a different identity. A new ID alone cannot restore a revoked value.
 
 Provenance includes the positional `triple-id-N` identifier (counting nonempty
 JSONL records), SHA-256 of the original corpus bytes, SHA-256 of the selected
@@ -184,6 +264,31 @@ These fingerprints establish identity against retained source bytes; they are
 not signatures or proof that an interpretation is correct.
 
 ## Bounds and local storage
+
+Readers skip user messages containing unsupported or malformed blocks
+rather than mining a partial text correction. The detector considers
+messages up to 2,000 characters and checks their first 300 characters.
+
+`mine` and `harvest` keep at most 800 characters of a correction. At that
+boundary they record `correction_source_length` in characters, including for
+an exact fit. `promote` carries the count into the triple. A longer correction
+may end with a scope exception. An older 800-character excerpt without a
+count is ambiguous. For these ambiguous rows, `recall` returns `null` for
+`correction_truncated`.
+
+Known clipped corrections and ambiguous excerpts cannot authorize a lesson,
+even via `--lesson`, reinstatement, or a previously active record. The
+optional compiler also skips incomplete corrections and raw corrections longer than 800 characters. Raw evidence retrieval
+is separate from lesson context. Never treat a retrieved excerpt or a
+compiler suggestion as an approved lesson. Re-mine an exact fit to establish
+its length. For a longer correction, obtain a new, complete correction that
+fits the bound and preserves the conditions, then submit it for review.
+Verify the source yourself. A length field cannot detect text removed
+before ingestion or a falsified source.
+
+Keep new files separate if you also use older releases. Older strict readers
+can reject `correction_source_length` or `reinstated`, even if only one record
+uses the field. Never use a legacy writer on a reviewed store.
 
 Memory and evidence paths must be explicit. No default home directory, parent
 directory, corpus, index, model, telemetry sink, or hook is created. A missing
@@ -211,5 +316,5 @@ serialize updates; this is a local file store, not a hostile-writer database.
 
 Evidence and inspection output contain private text. Context omits raw episode
 text from its rendered string but its separate `matches` include provenance
-snapshots for review. Treat returned JSON and the memory file as private. The
-library performs no network access and never modifies the source corpus.
+snapshots for review. Treat returned JSON and the memory file as private. The lesson API
+performs no network access and never modifies the source corpus.

@@ -6,17 +6,21 @@ With Gemini CLI and Python 3.10 or newer, install the released extension and
 check that it is enabled:
 
 ```bash
-gemini extensions install https://github.com/hermes-labs-ai/hermeneutic --ref v0.1.15
+gemini extensions install https://github.com/hermes-labs-ai/hermeneutic --ref v0.1.17
 gemini extensions list
 ```
 
-[Gemini's extension gallery](https://geminicli.com/extensions/) also lists
-Hermeneutic. In the December 5 check, the gallery displayed 0.1.16a2. Its
-install command and the explicit tag both installed 0.1.15 on Gemini CLI
-0.72.0. The
-[offline host receipt](../../evals/gemini-cli/stable-0.1.15.json) records the
-install and scripted checks. It uses Gemini CLI's fake responses with networking
-disabled.
+Look for `hermeneutic` version **0.1.17** in the extension list. The
+[Gemini CLI gallery](https://geminicli.com/extensions/) showed the development
+manifest (0.1.16a2) on December 12, 2026. With Gemini CLI 0.72.0, both the
+gallery command and the explicit tag above installed the
+[stable release](https://github.com/hermes-labs-ai/hermeneutic/releases/tag/v0.1.17).
+All 170 tracked files in each install matched
+[the tagged source](https://github.com/hermes-labs-ai/hermeneutic/tree/8e35979f760f91673e37e28718632f0a94c49d9f).
+
+The [earlier offline host replay](../../evals/gemini-cli/stable-0.1.15.json)
+used Hermeneutic 0.1.15 with scripted Gemini responses and networking disabled.
+It records what the host sent to the hook on a retry.
 
 ## What the hook reviews
 

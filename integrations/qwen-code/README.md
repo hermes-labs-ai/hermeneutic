@@ -101,16 +101,14 @@ qwen extensions install . --consent
 qwen extensions list
 ```
 
-Or install an exact remote ref that contains `qwen-extension.json` (the file is
-not present in the `v0.1.12` tag):
+For the stable English hook, review the [v0.1.17 source](https://github.com/hermes-labs-ai/hermeneutic/tree/v0.1.17/integrations/qwen-code) before consenting to installation. Use the native manifest from that release:
 
 ```bash
-qwen extensions install https://github.com/hermes-labs-ai/hermeneutic \
-  --ref <git-ref-containing-qwen-extension.json> --consent
+qwen extensions install https://github.com/hermes-labs-ai/hermeneutic --ref v0.1.17 --consent
+qwen extensions list
 ```
 
-After the change reaches `main` or a later tag, the explicit `--ref` can be
-omitted.
+Check for `hermeneutic (0.1.17)` and `Origin: QwenCode`. The mapping-only advisory behavior described above belongs to the development checkout. The stable hook consumes a pending repair marker on the next Stop with a valid response, including a response in another language.
 
 Exercise the adapter directly, without a model call:
 

@@ -48,6 +48,29 @@ SUBAGENT_MARKERS = [
 ]
 
 
+CORRECTION_CAP = 800
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    """Never let a later status, correction or length silently override an earlier one."""
+    row = dict(pairs)
+    if len(row) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return row
+
+
+def correction_length(row: dict, field: str = "user_correction") -> int | None:
+    """Read the optional pre-clipping character count without trusting JSON types."""
+    if "correction_source_length" not in row:
+        return None
+    size = row["correction_source_length"]
+    text = row.get(field)
+    if (type(size) is not int or size < CORRECTION_CAP
+            or not isinstance(text, str) or len(text) != CORRECTION_CAP):
+        raise ValueError("invalid correction_source_length")
+    return size
+
+
 @dataclass
 class Triple:
     """A single (drift, steer, repair) record.
@@ -63,14 +86,31 @@ class Triple:
     next_assistant: str
     orig_prompt: str = ""  # NEW in v0.1.5; empty for triples mined with v0.1.x
 
+    correction_source_length: int | None = None
+
+    @property
+    def correction_truncated(self) -> bool | None:
+        """Whether an 800-character evidence preview omits source text.
+
+        An exact-fit legacy excerpt has no known original length.
+        """
+        if self.correction_source_length is not None:
+            return self.correction_source_length > CORRECTION_CAP
+        size = len(self.user_correction)
+        return None if size == CORRECTION_CAP else size > CORRECTION_CAP
+
     def to_json(self) -> str:
-        return json.dumps(asdict(self), ensure_ascii=False)
+        row = asdict(self)
+        if self.correction_source_length is None:
+            del row["correction_source_length"]
+        return json.dumps(row, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, line: str) -> Triple:
         """Backwards-compatible loader — accepts v0.1.x triples missing orig_prompt."""
-        d = json.loads(line)
+        d = json.loads(line, object_pairs_hook=unique_fields)
         d.setdefault("orig_prompt", "")
+        correction_length(d)
         return cls(**d)
 
 
@@ -85,28 +125,40 @@ class LogReader:
         raise NotImplementedError
 
 
+def _log_rows(path: Path) -> Iterator[dict | None]:
+    """Mark gaps so evidence cannot be paired across malformed turns."""
+    try:
+        with open(path, "rb") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line.decode("utf-8"), object_pairs_hook=unique_fields)
+                except (ValueError, RecursionError):
+                    row = None
+                yield row if isinstance(row, dict) else None
+    except OSError:
+        return
+
+
 class ClaudeCodeReader(LogReader):
     """Anthropic Claude Code session JSONL."""
     name = "claude-code"
 
     def iter_turns(self, path: Path) -> Iterator[tuple[str, str, str]]:
-        try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    try:
-                        d = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    role = d.get("type")
-                    if role not in ("user", "assistant"):
-                        continue
-                    msg = d.get("content") or d.get("message") or {}
-                    if not isinstance(msg, dict):
-                        continue
-                    text = _extract_text(msg.get("content", ""))
-                    yield role, text, d.get("timestamp", "")
-        except OSError:
-            return
+        for d in _log_rows(path):
+            if d is None:
+                yield "gap", "", ""
+                continue
+            role = d.get("type")
+            if role not in ("user", "assistant"):
+                continue
+            msg = d.get("content") or d.get("message") or {}
+            if not isinstance(msg, dict):
+                yield "gap", "", ""
+                continue
+            text = _extract_text(msg.get("content", ""), user=role == "user")
+            yield _turn(role, text, d.get("timestamp", ""))
 
 
 class OpenAIReader(LogReader):
@@ -119,22 +171,23 @@ class OpenAIReader(LogReader):
 
     def iter_turns(self, path: Path) -> Iterator[tuple[str, str, str]]:
         try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                d = json.load(f)
-        except (OSError, json.JSONDecodeError):
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f, object_pairs_hook=unique_fields)
+        except (OSError, ValueError, RecursionError):
             return
         msgs = d.get("messages") if isinstance(d, dict) else d
         if not isinstance(msgs, list):
             return
         for m in msgs:
-            if not isinstance(m, dict):
+            if not isinstance(m, dict) or not isinstance(m.get("role"), str):
+                yield "gap", "", ""
                 continue
             role = m.get("role")
             if role not in ("user", "assistant"):
                 continue
             content = m.get("content", "")
-            text = content if isinstance(content, str) else _extract_text(content)
-            yield role, text, m.get("timestamp", "")
+            text = _extract_text(content, user=role == "user")
+            yield _turn(role, text, m.get("timestamp", ""))
 
 
 class CodexReader(LogReader):
@@ -150,28 +203,26 @@ class CodexReader(LogReader):
     name = "codex"
 
     def iter_turns(self, path: Path) -> Iterator[tuple[str, str, str]]:
-        try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    try:
-                        d = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if d.get("type") != "response_item":
-                        continue
-                    p = d.get("payload") or {}
-                    if p.get("type") != "message":
-                        continue
-                    role = p.get("role")
-                    if role not in ("user", "assistant"):
-                        continue
-                    text = _extract_text(p.get("content", ""))
-                    if role == "user" and text.lstrip().startswith("<"):
-                        # environment_context / permissions wrappers, not the human
-                        continue
-                    yield role, text, d.get("timestamp", "")
-        except OSError:
-            return
+        for d in _log_rows(path):
+            if d is None:
+                yield "gap", "", ""
+                continue
+            if d.get("type") != "response_item":
+                continue
+            p = d.get("payload")
+            if not isinstance(p, dict) or not isinstance(p.get("type"), str):
+                yield "gap", "", ""
+                continue
+            if p.get("type") != "message":
+                continue
+            role = p.get("role")
+            if role not in ("user", "assistant"):
+                continue
+            text = _extract_text(p.get("content", ""), user=role == "user")
+            if role == "user" and text.lstrip().startswith("<"):
+                # environment_context / permissions wrappers, not the human
+                continue
+            yield _turn(role, text, d.get("timestamp", ""))
 
 
 READERS: dict[str, LogReader] = {
@@ -181,20 +232,29 @@ READERS: dict[str, LogReader] = {
 }
 
 
-def _extract_text(content) -> str:
-    """Pull text out of a content field that may be str or list-of-blocks."""
+def _turn(role: str, text: str, timestamp: str) -> tuple[str, str, str]:
+    if not text or re.search(r"[\ud800-\udfff]", text):
+        return "gap", "", ""
+    return role, text, timestamp
+
+
+def _extract_text(content, *, user: bool = False) -> str:
+    """Never present the text subset of a mixed user turn as a complete correction."""
     if isinstance(content, str):
         return content
-    if isinstance(content, list):
-        parts = []
-        for b in content:
-            if isinstance(b, dict):
-                if b.get("type") in ("text", "input_text", "output_text"):
-                    parts.append(b.get("text", ""))
-                elif b.get("type") == "tool_use":
-                    parts.append(f"[tool:{b.get('name','?')}]")
-        return "\n".join(parts)
-    return ""
+    if not isinstance(content, list):
+        return ""
+    parts = []
+    for block in content:
+        if isinstance(block, dict):
+            if block.get("type") in ("text", "input_text", "output_text") and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+                continue
+            if not user and block.get("type") == "tool_use":
+                parts.append(f"[tool:{block.get('name','?')}]")
+        if user:
+            return ""
+    return "\n".join(parts)
 
 
 # ---------- mining ----------
@@ -239,6 +299,8 @@ def mine_file(
         prior = None
         prior_idx = -1
         for j in range(i - 1, -1, -1):
+            if turns[j][0] == "gap":
+                break
             if turns[j][0] == "assistant" and turns[j][1].strip() and not _is_subagent(turns[j][1]):
                 prior = turns[j]
                 prior_idx = j
@@ -249,12 +311,16 @@ def mine_file(
         # from prior_assistant for the nearest non-subagent user turn.
         orig = ""
         for j in range(prior_idx - 1, -1, -1):
+            if turns[j][0] == "gap":
+                break
             if turns[j][0] == "user" and turns[j][1].strip() and not _is_subagent(turns[j][1]):
                 orig = turns[j][1][:1500]
                 break
         # next assistant turn within a small window (the repair)
         nxt = None
         for j in range(i + 1, min(i + 5, len(turns))):
+            if turns[j][0] == "gap":
+                break
             if turns[j][0] == "assistant" and turns[j][1].strip() and not _is_subagent(turns[j][1]):
                 nxt = turns[j]
                 break
@@ -263,7 +329,8 @@ def mine_file(
             timestamp=ts,
             orig_prompt=orig,
             prior_assistant=prior[1][:1200],
-            user_correction=text[:800],
+            user_correction=text[:CORRECTION_CAP],
+            correction_source_length=len(text) if len(text) >= CORRECTION_CAP else None,
             next_assistant=(nxt[1][:1200] if nxt else ""),
         ))
     return triples

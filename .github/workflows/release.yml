@@ -32,8 +32,9 @@ jobs:
           bash scripts/smoke-installed-cli.sh
           python scripts/check-correction-demo.py
           python scripts/check-product-baseline.py
-          python scripts/check-lesson-demo.py
+          python scripts/check-lesson-demo.py --current-regression
           python scripts/check-release.py
+          python scripts/replay-atlas.py
       - name: Test the exact source distribution
         shell: bash
         run: |

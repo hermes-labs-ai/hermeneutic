@@ -6,13 +6,13 @@ correction, checks applicability, and acts differently without being taught
 that lesson again. Incoming lesson context and outgoing claim checks serve
 different parts of that loop. This is an evidence order, not a release schedule.
 
-The lesson workflow ships as **0.1.16a2**, an explicit preview. The initial
+The lesson workflow ships as **0.1.18a1**, an explicit preview. The initial
 [frozen comparison](../evals/lesson-transfer/fresh-agent-results.json) showed no
 uplift. A separate [counterfactual](../evals/lesson-transfer/counterfactual-agent-results.json)
 recorded a positive action-plan change; it and the public host trials establish
 only bounded synthetic behavior.
-Stable 0.1.15 remains the stable release. Maturation requires the following
-work; release packaging is not evidence that these gates were met.
+The [stable release](https://pypi.org/project/hermeneutic/) is available
+separately. Maturation requires the following work; release packaging is not evidence that these gates were met.
 
 | Next increment | Evidence required before expanding it |
 | --- | --- |

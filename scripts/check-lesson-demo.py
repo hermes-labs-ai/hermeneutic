@@ -1,6 +1,6 @@
 """Check synthetic interpreted-lesson contracts; optionally run frozen fresh-agent pairs.
 
-No private logs or credentials are read. Live agent calls are explicit opt-in.
+Only synthetic sessions and disposable test signing keys are used for memory. Live agent calls are explicit opt-in.
 """
 
 from __future__ import annotations
@@ -18,6 +18,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "evals" / "lesson-transfer"
+# protocol.json at 4e445134abb0c22d464a46a8b821305d539bf5b6 binds both
+# the exposed fixtures and the original CLI and lesson source hashes.
+FROZEN_PROTOCOL_SHA256 = "ebdc3262f3d1f10179b24a0906e2bf19a91e0a0752aa1adacdf123746692e80a"
 CLI_PYTHON = sys.executable
 SOURCE_MODE = False
 EVENT_DIRECTORY: Path | None = None
@@ -50,15 +53,17 @@ def digest(path: Path) -> str:
 
 
 def load_fixtures() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    protocol = json.loads((FIXTURES / "protocol.json").read_text())
+    manifest = (FIXTURES / "protocol.json").read_bytes()
+    if hashlib.sha256(manifest).hexdigest() != FROZEN_PROTOCOL_SHA256:
+        raise ValueError("Frozen lesson protocol changed")
+    protocol = json.loads(manifest)
+    verified = {}
     for filename, expected in protocol["files_sha256"].items():
-        if digest(FIXTURES / filename) != expected:
+        data = (FIXTURES / filename).read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected:
             raise ValueError(f"Frozen fixture changed: {filename}")
-    return (
-        json.loads((FIXTURES / "design-demo.json").read_text()),
-        json.loads((FIXTURES / "frozen-cases.json").read_text()),
-        protocol,
-    )
+        verified[filename] = json.loads(data)
+    return verified["design-demo.json"], verified["frozen-cases.json"], protocol
 
 
 def clean_environment(home: Path) -> dict[str, str]:
@@ -68,13 +73,18 @@ def clean_environment(home: Path) -> dict[str, str]:
     return environment
 
 
+def _interpreter(workspace: Path) -> list[str]:
+    # A checkout may have stale bytecode from an equal-sized edit within a
+    # timestamp tick. Use only the disposable run's cache for the CLI and probe.
+    return [CLI_PYTHON, "-I", "-X", f"pycache_prefix={workspace / 'pycache'}"]
+
+
 def cli(workspace: Path, *arguments: str, success: bool = True) -> Any:
     # Default is the installed package under isolated Python, outside its checkout.
-    command = [CLI_PYTHON, "-I", "-m", "hermeneutic.cli", *arguments]
+    command = [*_interpreter(workspace), "-m", "hermeneutic.cli", *arguments]
     if SOURCE_MODE:
         command = [
-            CLI_PYTHON,
-            "-I",
+            *_interpreter(workspace),
             "-c",
             "import sys; sys.path.insert(0, sys.argv.pop(1)); "
             "from hermeneutic.cli import main; raise SystemExit(main())",
@@ -95,6 +105,33 @@ def cli(workspace: Path, *arguments: str, success: bool = True) -> Any:
     if not success:
         return result
     return json.loads(result.stdout)
+
+
+class SyntheticStore:
+    """Exercise signed transitions only in a fresh store under the temporary demo workspace."""
+
+    def __init__(self, workspace: Path):
+        self.directory = Path(tempfile.mkdtemp(prefix="fixture-", dir=workspace))
+        self.memory = self.directory / "lessons.json"
+        self.key = self.directory / "test-key"
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-C", "fixture", "-N", "", "-f", self.key],
+            check=True, timeout=10,
+        )
+        public = self.key.with_suffix(".pub").read_text(encoding="ascii")
+        Path(f"{self.memory}.reviewers").write_text("reviewer " + public, encoding="ascii")
+
+    def confirm(self, lesson_id: str) -> dict:
+        arguments = [lesson_id, "--memory", str(self.memory)]
+        request = cli(self.directory, "review", *arguments, success=False)
+        request.check_returncode()
+        signed = subprocess.run(
+            ["ssh-keygen", "-Y", "sign", "-n", "hermeneutic", "-f", self.key],
+            input=request.stdout.encode("ascii"), capture_output=True, check=True, timeout=10,
+        )
+        signature = self.directory / "request.sig"
+        signature.write_bytes(signed.stdout)
+        return cli(self.directory, "confirm", *arguments, "--signature", str(signature))["lesson"]
 
 
 def teach(
@@ -176,15 +213,16 @@ def records(value: Any) -> list[dict]:
 
 def package_identity(workspace: Path) -> dict:
     identity_code = (
-        "import json,hashlib,pathlib,hermeneutic,hermeneutic.lessons,hermeneutic.cli; "
+        "import json,hashlib,pathlib,hermeneutic.cli,hermeneutic.lessons,hermeneutic.triples; "
         "print(json.dumps({'version':hermeneutic.__version__,'package_path':hermeneutic.__file__,"
+        "'triples_sha256':hashlib.sha256(pathlib.Path(hermeneutic.triples.__file__).read_bytes()).hexdigest(),"
         "'lessons_sha256':hashlib.sha256(pathlib.Path(hermeneutic.lessons.__file__).read_bytes()).hexdigest(),"
         "'cli_sha256':hashlib.sha256(pathlib.Path(hermeneutic.cli.__file__).read_bytes()).hexdigest()}))"
     )
     if SOURCE_MODE:
         identity_code = f"import sys; sys.path.insert(0, {str(ROOT / 'src')!r}); " + identity_code
     identity_result = subprocess.run(
-        [CLI_PYTHON, "-I", "-c", identity_code],
+        [*_interpreter(workspace), "-c", identity_code],
         cwd=workspace,
         env=clean_environment(workspace / "home"),
         text=True,
@@ -195,9 +233,50 @@ def package_identity(workspace: Path) -> dict:
     return json.loads(identity_result.stdout)
 
 
-def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -> tuple[dict, dict, dict]:
-    checks: dict[str, bool] = {}
-    candidate_memory = workspace / "source-candidate.json"
+def _source_receipt(workspace: Path, protocol: dict, current: bool) -> dict:
+    identity = package_identity(workspace)
+    frozen = {key: protocol["core_source_freeze"][key] for key in ("cli_sha256", "lessons_sha256")}
+    historical_match = all(identity[key] == value for key, value in frozen.items())
+    names = ("cli", "lessons", "triples") if current else ("cli", "lessons")
+    sources = {f"src/hermeneutic/{name}.py": digest(ROOT / "src/hermeneutic" / f"{name}.py") for name in names}
+    receipt = {
+        "schema_version": 1,
+        "synthetic": True,
+        "stage": "current_source_regression" if current else "deterministic_host_mechanics",
+        "python": CLI_PYTHON,
+        "package_mode": "source" if SOURCE_MODE else "installed",
+        "package_identity": identity,
+        "fixture_sha256": protocol["files_sha256"],
+        "source_sha256": sources,
+    }
+    if current:
+        # Historical identity is context, never a success criterion for
+        # today's regression. The evaluated code must match this checkout.
+        receipt["historical_source_freeze"] = {"expected": frozen, "matches": historical_match}
+        matches = all(identity[f"{name}_sha256"] == sources[f"src/hermeneutic/{name}.py"] for name in names)
+        if SOURCE_MODE:
+            package = ROOT / "src/hermeneutic/__init__.py"
+            matches = matches and Path(identity["package_path"]).resolve() == package.resolve()
+        receipt["checks"] = {"evaluated_core_matches_checkout": matches}
+    else:
+        receipt["checks"] = {"evaluated_core_matches_source_freeze": historical_match}
+    return receipt
+
+
+def deterministic(
+    workspace: Path, design: dict, frozen: dict, protocol: dict, *, current_regression: bool = False,
+) -> tuple[dict, dict, dict]:
+    binding = _source_receipt(workspace, protocol, current_regression)
+    checks = binding["checks"]
+    if current_regression and not checks["evaluated_core_matches_checkout"]:
+        return {
+            **binding,
+            "passed": False,
+            "mechanics_executed": False,
+            "limitations": ["Selected package differs from the checkout. No synthetic cases ran."],
+        }, {}, {}
+    source_store = SyntheticStore(workspace)
+    candidate_memory = source_store.memory
     candidate, _ = teach(
         workspace, "public-source-candidate", design["episode"], design["teaching"], candidate_memory, explicit=False
     )
@@ -208,7 +287,10 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
     )
     pending = context(workspace, design["episode"]["orig_prompt"], design["teaching"]["scope"], candidate_memory)
     checks["unconfirmed_candidate_is_not_supplied"] = pending["matches"] == [] and not pending["context"]
-    confirmed = cli(workspace, "confirm", candidate["id"], "--memory", str(candidate_memory))["lesson"]
+    before = candidate_memory.read_bytes()
+    unsigned = cli(workspace, "confirm", candidate["id"], "--memory", str(candidate_memory), success=False)
+    checks["unsigned_confirmation_rejected"] = unsigned.returncode == 2 and candidate_memory.read_bytes() == before
+    confirmed = source_store.confirm(candidate["id"])
     confirmed_context = context(
         workspace, design["episode"]["orig_prompt"], design["teaching"]["scope"], candidate_memory
     )
@@ -218,9 +300,20 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
     source_later_context = context(
         workspace, design["later_instruction"], design["teaching"]["scope"], candidate_memory
     )
-    memory = workspace / "lessons.json"
+    store = SyntheticStore(workspace)
+    memory = store.memory
     demo, demo_corpus = teach(workspace, "public-dishes", design["episode"], design["teaching"], memory)
+    cue = design["teaching"]["when"][0]
+    pending = context(workspace, cue, design["teaching"]["scope"], memory)
+    checks["explicit_interpretation_requires_review"] = (
+        demo["status"] == "candidate" and not pending["matches"] and not pending["context"]
+    )
+    demo = store.confirm(demo["id"])
     demo_context = context(workspace, design["later_instruction"], design["teaching"]["scope"], memory)
+    approved = context(workspace, cue, design["teaching"]["scope"], memory)
+    checks["signed_interpretation_active"] = demo["status"] == "active" and any(
+        match["id"] == demo["id"] for match in approved["matches"]
+    )
     interpreted_demo_retrieved = (
         len(demo_context["matches"]) == 1
         and demo_context["matches"][0]["id"] == demo["id"]
@@ -297,7 +390,7 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
     sources: dict[str, dict] = {}
     for episode in frozen["episodes"]:
         learned, _ = teach(workspace, episode["key"], episode["episode"], episode["teaching"], memory)
-        sources[episode["key"]] = learned
+        sources[episode["key"]] = store.confirm(learned["id"])
     contexts = {}
     retrieval = []
     for case in frozen["cases"]:
@@ -316,22 +409,15 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
             }
         )
         checks[f"frozen_retrieval:{case['id']}"] = matching == expected_match
-    source_paths = [ROOT / "src/hermeneutic/cli.py", ROOT / "src/hermeneutic/lessons.py"]
-    identity = package_identity(workspace)
-    checks["evaluated_core_matches_source_freeze"] = (
-        identity["lessons_sha256"] == protocol["core_source_freeze"]["lessons_sha256"]
-        and identity["cli_sha256"] == protocol["core_source_freeze"]["cli_sha256"]
-    )
+    if current_regression:
+        binding["mechanics_executed"] = True
+        final = _source_receipt(workspace, protocol, current_regression)
+        checks["source_identity_matches_after_run"] = (
+            final["source_sha256"] == binding["source_sha256"]
+            and final["package_identity"] == binding["package_identity"]
+        )
     receipt = {
-        "schema_version": 1,
-        "synthetic": True,
-        "stage": "deterministic_host_mechanics",
-        "python": CLI_PYTHON,
-        "package_mode": "source" if SOURCE_MODE else "installed",
-        "package_identity": identity,
-        "fixture_sha256": protocol["files_sha256"],
-        "source_sha256": {str(path.relative_to(ROOT)): digest(path) for path in source_paths if path.exists()},
-        "checks": checks,
+        **binding,
         "passed": all(checks.values()),
         "design_diagnostics": {
             "source_default_later_context_retrieved": bool(source_later_context["matches"]),
@@ -363,6 +449,7 @@ def deterministic(workspace: Path, design: dict, frozen: dict, protocol: dict) -
         },
         "limitations": [
             "Checks mining, explicit teaching, retrieval, attribution, scope, inspect, revoke, and disabled mechanics.",
+            "A disposable fixture key simulates the reviewer. No human assessment is measured.",
             "This stage does not execute a fresh agent or establish downstream task improvement.",
             "Interpreted lesson, scope, and WHEN examples are supplied by the host; "
             "no automatic intent inference is claimed.",
@@ -575,7 +662,8 @@ def load_counterfactual() -> tuple[dict, dict]:
 
 
 def counterfactual_mechanics(workspace: Path, frozen: dict, protocol: dict) -> tuple[dict, dict]:
-    memory = workspace / "final-candidates.json"
+    store = SyntheticStore(workspace)
+    memory = store.memory
     checks = {}
     learned = {}
     for episode in frozen["episodes"]:
@@ -585,7 +673,7 @@ def counterfactual_mechanics(workspace: Path, frozen: dict, protocol: dict) -> t
         )
         pending = context(workspace, episode["episode"]["orig_prompt"], episode["teaching"]["scope"], memory)
         checks["unconfirmed_not_supplied"] = not pending["matches"]
-        confirmed = cli(workspace, "confirm", candidate["id"], "--memory", str(memory))["lesson"]
+        confirmed = store.confirm(candidate["id"])
         checks["confirmed_active"] = confirmed["status"] == "active"
         checks["attributed_correction"] = (
             confirmed["provenance"]["episode"]["user_correction"] == episode["episode"]["user_correction"]
@@ -643,7 +731,16 @@ def main() -> int:
     parser.add_argument("--demo-memory", choices=["source_default", "host_interpreted"], default="host_interpreted")
     parser.add_argument("--live-receipt", type=Path, default=FIXTURES / "fresh-agent-results.json")
     parser.add_argument("--emit-demo-prompt", choices=["without_memory", "with_memory"])
+    parser.add_argument("--current-regression", action="store_true",
+                        help="Compare installed mechanics with this checkout on exposed cases only.")
     args = parser.parse_args()
+    if args.current_regression and (args.live_agents or args.live_public_demo or args.counterfactual):
+        parser.error("Current regression is offline only and cannot run a frozen evaluation.")
+    if args.current_regression and args.receipt:
+        if args.receipt.resolve().is_relative_to(FIXTURES.resolve()):
+            parser.error("Write current regression receipts outside the frozen evaluation directory.")
+        if args.receipt.exists() or args.receipt.is_symlink():
+            parser.error("Choose a new path for the current regression receipt.")
     if args.python:
         CLI_PYTHON = str(args.python.absolute())
     SOURCE_MODE = args.source
@@ -669,22 +766,34 @@ def main() -> int:
     design, frozen, protocol = load_fixtures()
     with tempfile.TemporaryDirectory(prefix="hermeneutic-lesson-check-") as directory:
         workspace = Path(directory).resolve()
-        receipt, contexts, demo_contexts = deterministic(workspace, design, frozen, protocol)
-        demo_context = demo_contexts[args.demo_memory]
+        receipt, contexts, demo_contexts = deterministic(
+            workspace, design, frozen, protocol, current_regression=args.current_regression,
+        )
         if args.emit_demo_prompt:
+            if not demo_contexts:
+                print(receipt["limitations"][0], file=sys.stderr)
+                return 1
             print(
                 action_prompt(
                     design["later_instruction"],
                     "wash selected dirty dishes",
                     design["world"],
                     design["teaching"]["scope"],
-                    demo_context if args.emit_demo_prompt == "with_memory" else None,
+                    demo_contexts[args.demo_memory] if args.emit_demo_prompt == "with_memory" else None,
                 )
             )
             return 0 if receipt["passed"] else 1
+        output = json.dumps(receipt, indent=2, ensure_ascii=False)
         if args.receipt:
-            args.receipt.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n")
-        print(json.dumps(receipt, indent=2, ensure_ascii=False), flush=True)
+            if args.current_regression:
+                try:
+                    with args.receipt.open("x", encoding="utf-8") as file:
+                        file.write(output + "\n")
+                except FileExistsError:
+                    parser.error("Choose a new path for the current regression receipt.")
+            else:
+                args.receipt.write_text(output + "\n")
+        print(output, flush=True)
         if not receipt["passed"]:
             return 1
         errors = 0
@@ -705,7 +814,7 @@ def main() -> int:
             public_result = run_live(
                 workspace,
                 {"cases": [public_case]},
-                {public_case["id"]: demo_context},
+                {public_case["id"]: demo_contexts[args.demo_memory]},
                 protocol,
                 args.live_receipt.with_name("public-dishes-agent-results.json"),
                 public=True,

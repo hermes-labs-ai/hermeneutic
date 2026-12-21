@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hermes-labs-ai/hermeneutic
-          ref: e169bd943bc2c03590881455598bf2496eaf6a96
+          ref: 95a43e19ce63dd91e958290eb391fc67578d5fe4
           path: hermeneutic-release-check
           sparse-checkout: examples/support-agent-release
           persist-credentials: false
@@ -68,12 +68,12 @@ jobs:
 
       - name: Install hash-locked tools
         run: |
-          echo "24de776804f44b348f30e7db0e25807faea827a5e2f173453312958316f31e04  hermeneutic-release-check/examples/support-agent-release/check_release.py" \
+          echo "b588ca9b6f2418a05418ad6834910e0e102234e4e204c8eb1f342ccab52dd83e  hermeneutic-release-check/examples/support-agent-release/check_release.py" \
             | sha256sum --check --strict
           python -I -m venv "$RUNNER_TEMP/release-check-venv"
           cat > "$RUNNER_TEMP/release-check-requirements.txt" <<'EOF'
-          lintlang==0.9.0 --hash=sha256:588cf1129e914a9bdf47a1abb162a29847c5a670c78a0e59ab0fa4806a13037d
-          hermeneutic==0.1.15 --hash=sha256:3b75d6963597232ed2e04a86df1e51ff6e5db7e71133059b5267153f1db95625
+          lintlang==0.10.0 --hash=sha256:d3cacc7166a24d8e449a9ba761a39f43afae8ea5777db9a3b0227c78a039fd6c
+          hermeneutic==0.1.17 --hash=sha256:8b2f2cbc2313cdf71a6c02f00475a72770037dc867dd81b279aca7929acf32be
           PyYAML==6.0.3 --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
           EOF
           "$RUNNER_TEMP/release-check-venv/bin/python" -I -m pip install --isolated --disable-pip-version-check \
@@ -151,6 +151,8 @@ jobs:
                   return "", []
               verdict = report.get("verdict") if report.get("verdict") in {"PASS", "REVIEW", "FAIL"} else ""
               findings = []
+              if report.get("not_inspected"):
+                  findings.append("Partial inspection")
               for finding in report.get("structural_findings") or []:
                   if not isinstance(finding, dict):
                       continue

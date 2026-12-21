@@ -1,9 +1,10 @@
 # Hermeneutic × Codex
 
-## Incoming lesson context in 0.1.16a2
+## Incoming lesson context in 0.1.18a1
 
-Install `hermeneutic==0.1.16a2` in an environment accessible to Codex's shell
-tools. Derive, inspect, and confirm a source-correction candidate with the
+Install `hermeneutic==0.1.18a1` in an environment accessible to Codex's shell
+tools. Keep signing keys and memory writes outside the agent's permissions.
+Have a human reviewer approve the candidate as shown in the
 [dishes walkthrough](../docs/correction-memory-demo.md). The correction does not
 need a second manually authored rule. Then use the [shared context recipe](lesson-context.md) in the project's
 `AGENTS.md` or as a fresh-session instruction. It asks the host to run:
@@ -65,7 +66,7 @@ release displays the warning.
 - A POSIX shell for the copy commands below. Windows hook setup was not
   exercised for v0.1.7.
 
-From the exact v0.1.16a2 source checkout or unpacked source archive:
+From the exact v0.1.18a1 source checkout or unpacked source archive:
 
 ```bash
 python3 -m pip install .
@@ -75,7 +76,7 @@ chmod 755 "$HOME/.codex/hooks/hermeneutic-gate.py"
 ```
 
 After a verified PyPI release, `python3 -m pip install
-'hermeneutic==0.1.16a2'` is an equivalent package-install step. The regex gate
+'hermeneutic==0.1.18a1'` is an equivalent package-install step. The regex gate
 uses no Ollama model or network access.
 
 Add this matcher group to `~/.codex/hooks.json`, preserving any existing hooks:

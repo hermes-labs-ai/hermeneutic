@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from hermeneutic.triples import Triple
+from hermeneutic.triples import Triple, correction_length, unique_fields
 
 # ---- defaults ----
 
@@ -194,12 +194,14 @@ def _load_triples(triples_path: Path) -> list[Triple]:
         if not line.strip():
             continue
         try:
-            raw = json.loads(line)
+            raw = json.loads(line, object_pairs_hook=unique_fields)
         except json.JSONDecodeError as exc:
             raise MalformedTriplesError(
                 line_number,
                 f"invalid JSON at column {exc.colno}: {exc.msg}",
             ) from None
+        except ValueError as exc:
+            raise MalformedTriplesError(line_number, str(exc)) from None
         if not isinstance(raw, dict):
             raise MalformedTriplesError(line_number, "expected a JSON object")
         missing = [field for field in required_fields if field not in raw]
@@ -207,7 +209,7 @@ def _load_triples(triples_path: Path) -> list[Triple]:
             label = "field" if len(missing) == 1 else "fields"
             names = ", ".join(repr(field) for field in missing)
             raise MalformedTriplesError(line_number, f"missing required {label} {names}")
-        unexpected = sorted(set(raw) - allowed_fields)
+        unexpected = sorted(set(raw) - allowed_fields - {"correction_source_length"})
         if unexpected:
             label = "field" if len(unexpected) == 1 else "fields"
             names = ", ".join(repr(field) for field in unexpected)
@@ -222,6 +224,10 @@ def _load_triples(triples_path: Path) -> list[Triple]:
                     f"field {field!r} must be a string, got {type(raw[field]).__name__}",
                 )
         raw.setdefault("orig_prompt", "")
+        try:
+            correction_length(raw)
+        except ValueError as exc:
+            raise MalformedTriplesError(line_number, str(exc)) from None
         triples.append(Triple(**raw))
     return triples
 
@@ -290,6 +296,7 @@ def compile_prompt(prompt: str, triples_path: Path, *, home: Path = DEFAULT_HOME
     Bucket-aware retrieval semantics:
       - Score the query against every indexed vector.
       - Filter to candidates above `threshold` cosine similarity.
+      - Exclude incomplete and unknown-length excerpts before synthesizing advice.
       - Group candidates by their bucket (via `bucket_for(user_correction)`).
       - Take top-`n_per_bucket` highest-similarity candidates within each bucket.
       - Cap total surfaced matches at `k` (sorted by within-bucket similarity).
@@ -342,6 +349,10 @@ def compile_prompt(prompt: str, triples_path: Path, *, home: Path = DEFAULT_HOME
             continue
         if ti < 0 or ti >= len(triples):
             continue  # triples file changed between index + this call
+        # Indexes are shared with historical recall. Only complete corrections
+        # can support hook advice, even when using an index built by older code.
+        if triples[ti].correction_truncated is not False:
+            continue
         bucket = bucket_for(triples[ti].user_correction)
         if bucket is None:
             continue

@@ -8,8 +8,8 @@ warning or successful context lookup does not establish correction transfer.
 ## Preview host paths
 
 The scoped lesson workflow is explicit CLI use. Derive a source candidate with
-`learn`, inspect it, and `confirm` it for the integration-owned scope. The fresh
-host then calls `context`, judges applicability, and acts. The correction need
+`learn`. A human reviewer signs the request for the integration-owned scope.
+The trusted host applies the signature. The fresh agent then calls `context`, judges applicability, and acts. The correction need
 not be rewritten into a second rule. No new automatic incoming hook is shipped.
 See the [shared recipe](lesson-context.md) for a generic host instruction that
 does not repeat the lesson.
@@ -79,7 +79,7 @@ that real log harvesting ran. Native Windows execution was not exercised, and
 the kit has no single reset/cleanup command.
 
 The generic CLI verdict contract is not binary by exit status alone. In preview
-0.1.16a2, experimental map-only findings are advisory (exit 0); raw
+0.1.18a1, experimental map-only findings are advisory (exit 0); raw
 English findings retain the existing enforcement even in mixed-language drafts:
 
 ```bash
