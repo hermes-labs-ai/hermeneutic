@@ -7,6 +7,7 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 ### Fixed
 
 - Keep CodeMeta version and package identifiers aligned with the source release.
+- Skip valid JSON lines that are not objects in `stats`, counting them as malformed instead of failing.
 
 ## [0.1.18a1] — 2026-12-14
 
