@@ -4,6 +4,10 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Correct the OpenClaw guide's install and restart steps and state when replies go unchecked.
+
 ### Fixed
 
 - Keep CodeMeta version and package identifiers aligned with the source release.

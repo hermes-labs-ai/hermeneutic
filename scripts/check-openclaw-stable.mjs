@@ -9,8 +9,8 @@ const version = execFileSync("python", [
 ], { encoding: "utf8" }).trim();
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const guide = readFileSync(new URL("../integrations/openclaw/README.md", import.meta.url), "utf8");
-assert.deepEqual(guide.split("\n").filter(line => line.startsWith("python3 -m pip install ")),
-  [`python3 -m pip install hermeneutic==${version}`]);
+assert.deepEqual(guide.split("\n").filter(line => line.includes("install hermeneutic")),
+  [`uv tool install hermeneutic==${version}`]);
 
 const handler = createReplyPayloadHandler();
 assert.equal(await handler({ payload: { text: "Draft ready for review." } }), undefined);
