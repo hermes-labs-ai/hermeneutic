@@ -12,6 +12,6 @@ permissions:
 
 jobs:
   agent-instructions:
-    uses: hermes-labs-ai/.github/.github/workflows/reusable-lintlang.yml@72ea8a1b810ce19de5c31b476a026636489a3ee2
+    uses: hermes-labs-ai/.github/.github/workflows/reusable-lintlang.yml@06bb5ed84eca7be421c687f781d1651c79b341cb
     with:
       path: AGENTS.md
