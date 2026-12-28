@@ -611,6 +611,9 @@ def _cmd_stats(args: argparse.Namespace) -> int:
             except json.JSONDecodeError:
                 malformed += 1
                 continue
+            if not isinstance(rec, dict):
+                malformed += 1
+                continue
             ts = rec.get("ts")
             if ts:
                 first_ts = first_ts or ts
