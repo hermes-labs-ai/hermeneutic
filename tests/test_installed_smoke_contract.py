@@ -21,6 +21,7 @@ def test_ci_and_release_run_the_installed_cli_smoke() -> None:
     for relative in (".github/workflows/ci.yml", ".github/workflows/release.yml"):
         workflow = workflow_text(relative)
         assert SMOKE_COMMAND in workflow
+        assert "python scripts/replay-atlas.py" in workflow
 
 
 def test_package_workflows_inspect_the_built_source_distribution() -> None:

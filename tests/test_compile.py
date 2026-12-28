@@ -728,3 +728,31 @@ def test_gate_and_compile_installers_uninstall_independently(tmp_path, monkeypat
     settings = json.loads((tmp_path / ".claude" / "settings.json").read_text())
     assert settings["hooks"]["UserPromptSubmit"]
     assert Path(compile_result["wrapper_path"]).is_file()
+
+
+def test_compile_filters_partial_and_unknown_corrections_without_renumbering(tmp_path):
+    from hermeneutic.memory import recall
+
+    corpus = tmp_path / "triples.jsonl"
+    prompt = "review candidate"
+    prefix = "No, stop asking ".ljust(800, "é")
+    rows = [Triple("s", "t", "a", prefix, "", prompt, size) for size in (801, None, 800)]
+    corpus.write_text("".join(row.to_json() + "\n" for row in rows))
+    opts = dict(home=tmp_path, embedder=_seeded_embedder())
+    hcompile.compile_index(corpus, **opts)
+    # Keep all rows visible as historical evidence, including through the shared index.
+    matches = recall(prompt, corpus, method="semantic", **opts)
+    assert [m["correction_truncated"] for m in matches] == [True, None, False]
+    preamble = hcompile.compile_prompt(prompt, corpus, **opts)
+    assert re.findall(r"triple-id-\d+", preamble) == ["triple-id-3"]
+
+
+def test_corpus_duplicate_length_cannot_mark_clipped_text_complete(tmp_path):
+    row = Triple("s", "t", "a", "No, stop asking ".ljust(800), "", "task", 801)
+    line = row.to_json()[:-1] + ', "correction_source_length": 800}'
+    corpus = tmp_path / "triples.jsonl"
+    corpus.write_text(line)
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        Triple.from_json(line)
+    with pytest.raises(hcompile.MalformedTriplesError, match="line 1: duplicate JSON key"):
+        hcompile.compile_index(corpus, home=tmp_path, embedder=_seeded_embedder())

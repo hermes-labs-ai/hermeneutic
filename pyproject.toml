@@ -1,11 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.24"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "hermeneutic"
-version = "0.1.15"
-description = "Mine reusable correction evidence, retrieve similar past corrections, and run a fixed deterministic English drift check."
+version = "0.1.18a1"
+description = "Carry scoped correction lessons into later agent tasks and check outgoing claims with a deterministic English gate."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
@@ -28,7 +28,7 @@ keywords = [
     "agent-audit",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: Apache Software License",
@@ -47,11 +47,11 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    "build>=1.2",
-    "pytest>=7.0",
-    "pytest-cov>=4.0",
-    "pyyaml>=6.0",
-    "ruff>=0.5",
+    "build>=1.6.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pyyaml>=6.0.4",
+    "ruff>=0.17.7",
 ]
 
 [project.scripts]
@@ -86,8 +86,10 @@ include = [
     "codex-plugin/",
     ".zenodo.json",
     "AGENTS.md",
+    "release.json",
     "BACKLOG.md",
     "CITATION.cff",
+    "codemeta.json",
     "CLAUDE.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",

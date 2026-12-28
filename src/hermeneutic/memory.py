@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import Counter
 from pathlib import Path
 
 from hermeneutic import compile as compiler
-from hermeneutic.triples import Triple
+from hermeneutic.triples import CORRECTION_CAP, Triple
 
 # Only complete delimiters count as quotations. Word-internal apostrophes stay
 # in the query; single-quoted prose may itself contain ordinary contractions.
@@ -96,19 +95,10 @@ def _load_bounded_corpus(corpus: Path, max_bytes: int) -> list[Triple]:
         data = stream.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise ValueError("corpus exceeds byte limit")
-    required = {"session", "timestamp", "prior_assistant", "user_correction", "next_assistant"}
-    allowed = required | {"orig_prompt"}
-    triples = []
-    for line in data.decode("utf-8").splitlines():
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        if not isinstance(row, dict) or not required <= row.keys() or row.keys() - allowed:
-            raise ValueError("invalid corpus record")
-        if any(not isinstance(value, str) for field, value in row.items() if field != "timestamp"):
-            raise ValueError("invalid corpus text")
-        triples.append(Triple(**row))
-    return triples
+    # Match the universal newlines used by Path.read_text without splitting
+    # embedded Unicode line separators inside JSON strings.
+    text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    return compiler._parse_triples(text)
 
 
 def recall(
@@ -190,9 +180,9 @@ def recall(
                 "session": triple.session[:128],
                 "timestamp": str(triple.timestamp)[:64],
                 "prompt_preview": triple.orig_prompt[:240],
-                "correction_preview": triple.user_correction[:800],
+                "correction_preview": triple.user_correction[:CORRECTION_CAP],
                 "prompt_truncated": len(triple.orig_prompt) > 240,
-                "correction_truncated": len(triple.user_correction) > 800,
+                "correction_truncated": triple.correction_truncated,
             }
         )
     return matches

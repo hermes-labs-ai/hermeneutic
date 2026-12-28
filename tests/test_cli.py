@@ -24,7 +24,7 @@ def test_cli_version(capsys):
         main(["--version"])
 
     assert exc_info.value.code == 0
-    assert capsys.readouterr().out == "hermeneutic 0.1.15\n"
+    assert capsys.readouterr().out == "hermeneutic 0.1.18a1\n"
 
 
 def test_cli_mine_writes_jsonl(tmp_path):
@@ -109,6 +109,37 @@ def test_cli_stats_human_output_and_malformed_lines(monkeypatch, capsys, tmp_pat
     assert "malformed: 1" in out
     assert "compile fires: 1" in out
     assert "scope_creep" in out
+
+
+def test_cli_stats_skips_non_object_json_lines(monkeypatch, capsys, tmp_path):
+    sink = tmp_path / "telemetry.jsonl"
+    sink.write_text(
+        json.dumps({"ts": "2026-07-08T00:00:00+00:00", "event": "gate", "verdict": "RISK",
+                    "severity": "high", "rule_ids": ["unhedged_certainty"], "context": "agent"}) + "\n"
+        + "null\n"
+        + "[]\n"
+        + "42\n"
+        + '"text"\n'
+        + "{not json}\n"
+        + json.dumps({"ts": "2026-07-08T01:00:00+00:00", "event": "compile", "injected": True,
+                      "buckets": ["scope_creep"], "n_matches": 3}) + "\n"
+    )
+
+    rc = main(["stats", "--sink", str(sink), "--json"])
+    assert rc == 0
+    stats = json.loads(capsys.readouterr().out)
+    assert stats["gate"]["total"] == 1
+    assert stats["gate"]["verdicts"]["RISK"] == 1
+    assert stats["compile"]["total"] == 1
+    assert stats["compile"]["injected"] == 1
+    assert stats["malformed_lines"] == 5
+
+    rc = main(["stats", "--sink", str(sink)])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "gate fires: 1" in out
+    assert "malformed: 5" in out
+    assert "compile fires: 1" in out
 
 
 def test_cli_gate_missing_draft_file_errors_cleanly(capsys):

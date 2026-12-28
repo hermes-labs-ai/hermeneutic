@@ -172,3 +172,21 @@ runpy.run_path(sys.argv[0], run_name='__main__')
     monkeypatch.setenv("HERMENEUTIC_TELEMETRY", str(telemetry))
     assert _json(_run(interpreter, corpus))["matches"][0]["evidence"] == "triple-id-1"
     assert not telemetry.exists()
+
+
+@pytest.mark.parametrize(("length", "fill", "expected"), [
+    (None, "x", None),
+    (800, "x", False),
+    (801, "x", True),
+    (None, "雪", True),
+    (800, "雪", True),
+])
+def test_wrapper_preserves_source_truncation_unless_byte_clipped(
+    source_interpreter, corpus, length, fill, expected,
+):
+    correction = "cargo scan ".ljust(800, fill)
+    record = Triple("s", "t", "prior", correction, "repair", correction_source_length=length)
+    corpus.write_text(record.to_json() + "\n")
+    match = _json(_run(source_interpreter, corpus))["matches"][0]
+    assert match["correction_truncated"] is expected
+    assert match["correction_preview"] == correction.encode()[:800].decode(errors="ignore")

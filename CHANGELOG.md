@@ -9,8 +9,126 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 - Mine explicit first-person clarifications as correction evidence, with
   regression fixtures for ordinary requests and quoted examples.
 - Add opt-in conservative keyword recall and a bounded Codex on-demand adapter.
-  Keep default recall and the deterministic drift gate unchanged. Integration
-  acceptance and its measured limits live in `evals/workflow-integration/`.
+  Keep default recall and the deterministic drift gate unchanged. The historical
+  evaluation in `evals/workflow-integration/` failed installation acceptance.
+  Operational activation remains on hold.
+
+### Changed
+
+- Correct the OpenClaw guide's install and restart steps and state when replies go unchecked.
+
+### Fixed
+
+- Keep CodeMeta version and package identifiers aligned with the source release.
+- `hermeneutic bucket` reports a missing or unreadable triples file, invalid
+  UTF-8, invalid JSON, or a line that is not a JSON object as one `ERROR:` line
+  with exit status 2, as `hermeneutic inspect` does, in place of a traceback.
+  Records separated by bare carriage returns still read as before.
+- Skip valid JSON lines that are not objects in `stats`, counting them as malformed instead of failing.
+
+## [0.1.18a1] — 2026-12-14
+
+### Changed
+
+- `learn` now stages candidates even with `--lesson`. When migrating from
+  0.1.16a2, use [signed review](docs/lesson-memory.md) before activation.
+  Keep the reviewer's signing key outside the agent's reach.
+- Revoking a value blocks matching normalized text in the same scope
+  across corpus edits, changed task cues and re-mining. Reinstatement
+  requires a separate review decision.
+
+### Fixed
+
+- Preserve correction length through mining and queue promotion. Exclude
+  clipped and ambiguous legacy excerpts from lesson activation, lesson
+  recall and compile. Re-mine from complete sources. Older strict readers
+  reject files with the new field. Thanks to the
+  [Agent Memory Atlas review](https://github.com/neoneye/agent-memory-atlas/commit/1dad48714afa67f41d04adeefa9e5cc5cb436522)
+  for tracing the gaps. See the [replay](docs/atlas-reassessment.md).
+
+### Added
+
+- Run the support-agent release check as a reusable GitHub workflow. The
+  example and workflow reject incomplete instruction scans.
+- Follow the packaged correction-memory example through signed review and
+  verify the attributed match in the CLI output.
+
+- Verify the Qwen Code installation from the stable tag and replay its Stop hook in a clean profile.
+
+- Check the OpenClaw install guide and reply handler against the stable wheel in CI.
+
+- A CI check that matches the Gemini CLI install guide to the stable release
+  and exercises its draft check and one-retry limit in a path containing spaces.
+
+- An editable marimo notebook for checking fictional release updates with the
+  stable English draft gate. It includes a claim that passes without evidence.
+
+### Security
+
+- Request POSIX mode `0600` for new telemetry sinks and skip raw records
+  when the configured sink fails permission checks.
+
+## [0.1.17] — 2026-12-12
+
+### Security
+
+- Request POSIX mode `0600` for newly created mining output and telemetry.
+  Records containing raw telemetry require a sink with private mode bits.
+
+## [0.1.16a2] — 2026-10-20
+
+### Added
+
+- Scoped lesson memory preview: derive a source-verbatim candidate from an
+  attributed correction episode, inspect and confirm it, then retrieve bounded
+  context for later instructions. Optional host interpretation is explicit;
+  default operation uses no model or hidden learning. Revocation retains the
+  original episode.
+- Teach-and-transfer onboarding and a separate synthetic transfer evaluation.
+  Applicability and downstream action remain the host agent's responsibility.
+- Optional structured draft checks: `hermeneutic gate --json` and Python
+  `check_draft` expose source locations and blocking policy. Reports omit matched
+  text by default. This lateral check does not learn or apply correction lessons.
+- Machine-readable release metadata and provenance-labeled regression controls.
+
+### Fixed
+
+- Integrate the advisory-language correction from PR #57 while retaining its
+  review history and original frozen evaluation. Mapped findings cannot block
+  or invoke automatic repair; raw English enforcement survives mixed drafts.
+  Experimental mappings remain unvalidated for general-language coverage.
+
+### Documentation
+
+- Lead with interpreted correction transfer and publish an evidence-ordered
+  roadmap. The separate recall experiment in PR #63 and GitHub Action expansion
+  remain outside this release.
+
+## [0.1.16a1] — Candidate, unreleased
+
+### Experimental language fixes
+
+- Integrate the advisory policy and independent simulated evaluation from #57.
+  Mapped-only findings no longer trigger CLI rejection, Router review/repair
+  or Gemini/Qwen retry; raw canonical English enforcement is retained.
+  None of the four independently evaluated adapters met both quality targets.
+
+- Route sparse Korean technical assertions with mapped completion/universal
+  vocabulary through the Korean adapter even when Latin identifiers dominate.
+  Counters alone do not select Korean.
+- Map the Korean contrast ending `-했는데` and next-step marker `다음은` into
+  the canonical gate's existing partial-progress guard. English rules are unchanged.
+- Replay the frozen synthetic language corpora and negative controls: Korean
+  auto catch changes from 111/180 to 116/180; explicit catch stays 116/180;
+  clean false fires change from 4/135 to 2/135. The other seven language results
+  and the separate negative/affirmative relay controls are unchanged.
+- This is an opt-in alpha prerelease. Korean still misses 64/180 authored drift
+  drafts and flags two clean drafts. The other authored sets catch 14–16/20
+  drift drafts each. No fresh held-out, native-speaker or real-use coverage is established.
+- Keep the original #57 candidate and consumed evaluation immutable. A separate
+  current-source regression receipt reports severity-specific TP/FN and any-hit
+  FP/TN on the exposed cases, with uncertain adjudication explicitly unmeasured.
+  This replay does not qualify a language for enforcement or establish a new holdout.
 
 ## [0.1.15] — 2026-10-20
 

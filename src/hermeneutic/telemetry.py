@@ -54,6 +54,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -98,14 +99,13 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _audit_entries(draft: str, hits) -> list[dict]:
+def _audit_entries(draft: str, hits, mode: str) -> list[dict]:
     """Build per-hit audit entries with before/matched/after windows.
 
     ``hits`` is a list of ``RiskHit``. Hits from older callers that lack span
     fields (start/end < 0) fall back to locating ``matched_text`` in the
     draft; unlocatable hits still get an entry, just without windows.
     """
-    mode = context_mode()
     entries: list[dict] = []
     for h in hits:
         entry: dict = {"rule_id": h.rule_id, "severity": h.severity}
@@ -163,11 +163,25 @@ def _write(record: dict) -> None:
     if path is None:
         return
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         record = {"ts": datetime.now(timezone.utc).isoformat(), **record}
         record.setdefault("session_id", os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
         record.update(detect_context())
-        with open(path, "a", encoding="utf-8") as f:
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+        flags |= getattr(os, "O_NONBLOCK", 0)
+        raw = record.get("audit_mode") == "raw"
+        if raw:
+            flags |= getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return
+            if (
+                raw
+                and os.name == "posix"
+                and (info.st_uid != os.geteuid() or info.st_mode & 0o077)
+            ):
+                return
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception:
         # Best-effort: telemetry must never break the gate/compile path.
@@ -201,9 +215,10 @@ def record_gate(
     if draft is not None:
         record["draft_sha256"] = _sha256(draft)
         record["draft_len"] = len(draft)
-        if hits and context_mode() != "none":
-            record["audit_mode"] = context_mode()
-            record["audit"] = _audit_entries(draft, hits)
+        mode = context_mode() if hits else "none"
+        if mode != "none":
+            record["audit_mode"] = mode
+            record["audit"] = _audit_entries(draft, hits, mode)
     _write(record)
 
 

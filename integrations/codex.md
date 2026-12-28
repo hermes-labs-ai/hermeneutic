@@ -1,16 +1,51 @@
 # Hermeneutic × Codex
 
+## Incoming lesson context in 0.1.18a1
+
+Install `hermeneutic==0.1.18a1` in an environment accessible to Codex's shell
+tools. Keep signing keys and memory writes outside the agent's permissions.
+Have a human reviewer approve the candidate as shown in the
+[dishes walkthrough](../docs/correction-memory-demo.md). The correction does not
+need a second manually authored rule. Then use the [shared context recipe](lesson-context.md) in the project's
+`AGENTS.md` or as a fresh-session instruction. It asks the host to run:
+
+```sh
+hermeneutic context '<current instruction>' --scope my-project \
+  --memory /private/path/lessons.json
+```
+
+The host must inspect attributed evidence, decide applicability, and change the
+relevant action under the current instruction. The standing instruction must
+not repeat the lesson itself. This is explicit CLI use, not a newly installed
+prompt hook. Shell access, host authentication/provider access, and permission
+to read the lesson file are required. A successful CLI response alone does not
+prove fresh-agent action transfer.
+
+This is a preview workflow. Fresh native Codex action-plan trials received
+explicit CLI-produced context. The [initial frozen comparison](../evals/lesson-transfer/fresh-agent-results.json)
+and [public interpreted dishes trial](../evals/lesson-transfer/public-dishes-agent-results.json)
+were correct in both conditions, with no uplift. A separate
+[source-default counterfactual](../evals/lesson-transfer/counterfactual-agent-results.json)
+changed a positive action plan while its controls remained correct. These
+synthetic trials do not certify automatic project-instruction loading or the
+Stop hook below; see the [evaluation boundary](../evals/lesson-transfer/README.md).
+
+For outgoing reporting, use `hermeneutic gate --draft response.txt --json` when
+you control the draft. Its findings inspect wording, not whether the action
+occurred. Existing host adapters below have separate evidence boundaries.
+
 ## On-demand correction evidence (unreleased)
 
 Maturity: `EXPERIMENTAL — INSTALLATION ACCEPTANCE FAILED`.
-The [evaluation](../evals/workflow-integration/RESULTS.md) demonstrates staged
+The [historical evaluation](../evals/workflow-integration/RESULTS.md) demonstrates staged
 native delivery and records the failed mining and repeated-command latency
-criteria. Keep operational activation held; the recipe below is for deliberate
-staging and reproduction.
+criteria for the original draft. It does not evaluate this reconciliation.
+Keep operational activation on hold pending a new frozen evaluation. Use
+the recipe below only in an isolated staging project with synthetic data.
 
 Codex can call the standalone
 [`codex/recall.py`](codex/recall.py) adapter through a project `AGENTS.md`
-instruction. Use a private, explicitly selected corpus and a Python environment
+instruction. Use an explicitly selected synthetic corpus and a Python environment
 containing the matching Hermeneutic candidate. The adapter uses offline keyword
 retrieval with a conservative shared-term floor; it does not mine sessions during
 requests or require an embedding service.
@@ -40,8 +75,8 @@ skill alias mechanism. Declarative clarifications mined from user turns remain
 evidence, and do not change a skill's invocation contract.
 
 The wrapper bounds its runtime and JSON output and returns empty evidence on
-runtime failure. Copy the script to a stable private location for installation;
-pin the interpreter and corpus there. Record the prior instruction bytes before
+runtime failure. Copy the script to a stable private location for staging.
+Pin the interpreter and corpus there. Record the prior instruction bytes before
 editing the scoped command. Disable by restoring that instruction, then remove
 only the wrapper and dedicated environment created for this integration. Preserve
 the corpus and any pre-existing configuration. Verify restoration before
@@ -84,7 +119,7 @@ release displays the warning.
 - A POSIX shell for the copy commands below. Windows hook setup was not
   exercised for v0.1.7.
 
-Before PyPI publication is verified, run from the exact source checkout:
+From the exact v0.1.18a1 source checkout or unpacked source archive:
 
 ```bash
 python3 -m pip install .
@@ -94,7 +129,7 @@ chmod 755 "$HOME/.codex/hooks/hermeneutic-gate.py"
 ```
 
 After a verified PyPI release, `python3 -m pip install
-'hermeneutic==0.1.7'` is an equivalent package-install step. The regex gate
+'hermeneutic==0.1.18a1'` is an equivalent package-install step. The regex gate
 uses no Ollama model or network access.
 
 Add this matcher group to `~/.codex/hooks.json`, preserving any existing hooks:
@@ -147,7 +182,7 @@ installation was exercised in the ChatGPT desktop app. Therefore v0.1.7 does
 not provide an executable plugin-install recipe or claim that the bundle is an
 installable published plugin.
 
-A future distributor must add a valid marketplace catalog, pin the 0.1.7 source,
+A future distributor must add a valid marketplace catalog, pin the selected release source,
 verify installation in the supported desktop surface, review/trust the bundled
 hook, verify the Python dependency, and provide matching uninstall instructions.
 The Codex CLI can add, list, upgrade, and remove marketplace sources; current

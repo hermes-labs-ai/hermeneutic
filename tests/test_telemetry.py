@@ -8,6 +8,8 @@ Two invariants under test:
 from __future__ import annotations
 
 import json
+import os
+import stat
 
 import pytest
 
@@ -33,6 +35,39 @@ def _clean_env(monkeypatch):
 def test_disabled_by_default(monkeypatch):
     assert telemetry.enabled() is False
     assert telemetry.sink_path() is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="checks POSIX file permissions")
+def test_raw_telemetry_creates_owner_only_sink(tmp_path, monkeypatch):
+    sink = tmp_path / "telemetry.jsonl"
+    monkeypatch.setenv(telemetry.ENV_SINK, str(sink))
+    monkeypatch.setenv(telemetry.ENV_CONTEXT, "raw")
+
+    previous_umask = os.umask(0o022)
+    try:
+        telemetry.record_compile(injected=False, buckets=[], n_matches=0, prompt="synthetic prompt")
+    finally:
+        os.umask(previous_umask)
+
+    assert stat.S_IMODE(sink.stat().st_mode) == 0o600
+    assert json.loads(sink.read_text())["prompt_excerpt"] == "synthetic prompt"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="checks POSIX file permissions")
+def test_raw_telemetry_requires_private_existing_sink(tmp_path, monkeypatch):
+    sink = tmp_path / "telemetry.jsonl"
+    sink.touch()
+    sink.chmod(0o644)
+    monkeypatch.setenv(telemetry.ENV_SINK, str(sink))
+    monkeypatch.setenv(telemetry.ENV_CONTEXT, "raw")
+
+    telemetry.record_compile(injected=False, buckets=[], n_matches=0, prompt="synthetic prompt")
+    assert sink.read_text() == ""
+    assert stat.S_IMODE(sink.stat().st_mode) == 0o644
+
+    sink.chmod(0o600)
+    telemetry.record_compile(injected=False, buckets=[], n_matches=0, prompt="synthetic prompt")
+    assert json.loads(sink.read_text())["prompt_excerpt"] == "synthetic prompt"
 
 
 def test_record_is_noop_when_disabled(tmp_path, monkeypatch):
@@ -160,6 +195,24 @@ def test_gate_audit_hash_mode_has_no_text(tmp_path, monkeypatch):
     assert entry["matched_len"] > 0
     # No raw draft text anywhere in the record.
     assert "92 tests" not in sink.read_text()
+
+
+def test_gate_audit_uses_one_context_mode_snapshot(tmp_path, monkeypatch):
+    sink = tmp_path / "telemetry.jsonl"
+    monkeypatch.setenv(telemetry.ENV_SINK, str(sink))
+    modes = iter(("hash", "raw"))
+    monkeypatch.setattr(telemetry, "context_mode", lambda: next(modes))
+    hits = _hits()
+
+    telemetry.record_gate(
+        verdict="RISK", severity="high", rule_ids=[h.rule_id for h in hits],
+        draft=_DRAFT, hits=hits,
+    )
+
+    record = _record_with_audit(sink)
+    assert record["audit_mode"] == "hash"
+    assert "matched_sha256" in record["audit"][0]
+    assert next(modes) == "raw"
 
 
 def test_gate_audit_falls_back_without_spans(tmp_path, monkeypatch):

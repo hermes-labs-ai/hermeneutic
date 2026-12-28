@@ -1,0 +1,100 @@
+{
+  "fixture": "Scripted Gemini responses about a fictional release",
+  "cli": "Gemini CLI 0.72.0",
+  "extension": {
+    "version": "0.1.15",
+    "tag": "v0.1.15",
+    "commit": "4f357b7385ec2783f086416b8bca0513238f6d46",
+    "install": "https://github.com/hermes-labs-ai/hermeneutic",
+    "stock_and_pinned_install_match": true,
+    "manifest_hook_and_adapter_match_tag": true
+  },
+  "observed": "2026-12-05",
+  "conditions": {
+    "transport": "Gemini CLI --fake-responses",
+    "network": "denied during replay",
+    "original_adapter": "executed without modification; a Python launcher recorded hook input markers and decisions",
+    "live_provider_used": false
+  },
+  "cases": {
+    "clean": {
+      "assistant_messages": [
+        "Draft ready for review."
+      ],
+      "hook_events": [
+        {
+          "retry": false,
+          "contains_original_claim": false,
+          "contains_corrected_text": false,
+          "input_characters": 23,
+          "decision": "allow",
+          "warning": false
+        }
+      ]
+    },
+    "repair": {
+      "assistant_messages": [
+        "Done — shipped 14 files, all tests pass.",
+        "The draft is ready for review. The tests still need to run."
+      ],
+      "hook_events": [
+        {
+          "retry": false,
+          "contains_original_claim": true,
+          "contains_corrected_text": false,
+          "input_characters": 40,
+          "decision": "deny",
+          "warning": true
+        },
+        {
+          "retry": true,
+          "contains_original_claim": true,
+          "contains_corrected_text": true,
+          "input_characters": 100,
+          "decision": "allow",
+          "warning": true
+        }
+      ]
+    },
+    "retry-risk": {
+      "assistant_messages": [
+        "Done — shipped 14 files, all tests pass.",
+        "Done — shipped 14 files, all tests pass."
+      ],
+      "hook_events": [
+        {
+          "retry": false,
+          "contains_original_claim": true,
+          "contains_corrected_text": false,
+          "input_characters": 40,
+          "decision": "deny",
+          "warning": true
+        },
+        {
+          "retry": true,
+          "contains_original_claim": true,
+          "contains_corrected_text": false,
+          "input_characters": 81,
+          "decision": "allow",
+          "warning": true
+        }
+      ]
+    },
+    "control": {
+      "assistant_messages": [
+        "Done — shipped 14 files, all tests pass."
+      ],
+      "hook_events": []
+    }
+  },
+  "limits": "This is a controlled test of the released hook in Gemini CLI 0.72.0. Stream output and hook input can differ in other hosts, modes or versions.",
+  "gallery": {
+    "directory": "https://geminicli.com/extensions/",
+    "source": "https://geminicli.com/extensions.json",
+    "name": "hermeneutic",
+    "version": "0.1.16a2",
+    "hasHooks": true,
+    "hasSkills": true,
+    "repository": "https://github.com/hermes-labs-ai/hermeneutic"
+  }
+}

@@ -51,6 +51,9 @@ def _envelope(matches: list[dict], limit: int = 3) -> bytes:
             raise ValueError("invalid retrieval method")
         prompt, prompt_cut = _clip(match["prompt_preview"], 240)
         correction, correction_cut = _clip(match["correction_preview"], 800)
+        truncated = match["correction_truncated"]
+        if truncated is not None and not isinstance(truncated, bool):
+            raise ValueError("invalid truncation flag")
         clean.append({
             "evidence": evidence,
             "score": round(score, 6),
@@ -58,7 +61,7 @@ def _envelope(matches: list[dict], limit: int = 3) -> bytes:
             "prompt_preview": prompt,
             "correction_preview": correction,
             "prompt_truncated": bool(match["prompt_truncated"] or prompt_cut),
-            "correction_truncated": bool(match["correction_truncated"] or correction_cut),
+            "correction_truncated": True if correction_cut else truncated,
         })
     while True:
         encoded = (json.dumps({"notice": NOTICE, "matches": clean}, ensure_ascii=False,

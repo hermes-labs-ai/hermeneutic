@@ -194,3 +194,24 @@ def test_strict_keyword_preserves_unquoted_terms_and_word_apostrophes(tmp_path, 
     corpus.write_text(Triple("s", "t", "prior", "When I say cargo scan, I mean invoke the existing task.",
                             "repair", "cargo scan").to_json() + "\n")
     assert recall(query, corpus, home=tmp_path, min_shared_terms=2)[0]["evidence"] == "triple-id-1"
+
+
+@pytest.mark.parametrize("field", [
+    '"session":"duplicate"', '"correction_source_length":true',
+    '"correction_source_length":801', '"extra":"unexpected"',
+])
+def test_bounded_and_standard_recall_reject_same_invalid_record(corpus, tmp_path, field):
+    first = corpus.read_text().splitlines()[0]
+    corpus.write_text(first + "\n" + first[:-1] + "," + field + "}\n")
+    for bound in (None, 1024):
+        with pytest.raises(compiler.MalformedTriplesError, match="line 2"):
+            recall("persimmons instead", corpus, home=tmp_path, max_corpus_bytes=bound)
+
+
+def test_bounded_and_standard_recall_preserve_unicode_and_record_boundaries(corpus, tmp_path):
+    row = Triple("s", "t", "prior", "Use persimmons\u2028instead.", "repair")
+    data = (row.to_json() + "\r" + row.to_json()).encode()
+    corpus.write_bytes(data)
+    regular = recall("persimmons instead", corpus, home=tmp_path)
+    assert len(regular) == 2
+    assert recall("persimmons instead", corpus, home=tmp_path, max_corpus_bytes=len(data)) == regular
