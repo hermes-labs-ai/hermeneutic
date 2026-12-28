@@ -4,10 +4,19 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Correct the OpenClaw guide's install and restart steps and state when replies go unchecked.
+
 ### Fixed
 
 - Document the separate Python CLI setup in the standalone draft skill and show how to select either agent skill. Include both skill files in the source distribution for the setup tests.
 - Keep CodeMeta version and package identifiers aligned with the source release.
+- `hermeneutic bucket` reports a missing or unreadable triples file, invalid
+  UTF-8, invalid JSON, or a line that is not a JSON object as one `ERROR:` line
+  with exit status 2, as `hermeneutic inspect` does, in place of a traceback.
+  Records separated by bare carriage returns still read as before.
+- Skip valid JSON lines that are not objects in `stats`, counting them as malformed instead of failing.
 
 ## [0.1.18a1] — 2026-12-14
 

@@ -9,12 +9,12 @@ exercised.
 
 ## Install
 
-Install Hermeneutic into an environment whose `hermeneutic` command is on the
-OpenClaw Gateway's `PATH`, then link this plugin from an exact repository
-checkout:
+Hermeneutic needs Python 3.10 or later. From an exact repository checkout,
+install it with [uv](https://docs.astral.sh/uv/getting-started/installation/),
+then link this plugin:
 
 ```bash
-python3 -m pip install hermeneutic==0.1.17
+uv tool install hermeneutic==0.1.17
 openclaw plugins install --link ./integrations/openclaw --force --accept-capabilities
 openclaw plugins enable hermeneutic
 ```
@@ -23,23 +23,20 @@ The install command explicitly accepts this hook's declared capability. Review
 the plugin source before running it; native plugins execute in the Gateway
 process.
 
-Allow the plugin to use conversation hooks in `openclaw.json`:
+Restart the Gateway. For the background service, run `openclaw gateway restart`.
+If you started it in a terminal, stop it there and start it again, because
+`openclaw gateway restart` keeps the old `PATH`. Then ask your assistant to
+reply with exactly `Done. Shipped 4 files.` The reply should arrive with a
+`[Hermeneutic evidence check: ...]` note.
 
-```json
-{
-  "plugins": {
-    "entries": {
-      "hermeneutic": {
-        "enabled": true,
-        "hooks": { "allowConversationAccess": true }
-      }
-    }
-  }
-}
-```
+If the Gateway cannot find the `hermeneutic` command, replies go out unchecked
+and nothing is logged. uv puts the command in `~/.local/bin`, which the Gateway
+adds to its `PATH` at startup if the folder exists. If you install it another
+way, put it on the Gateway's own `PATH`. The macOS background service does not
+use your shell's `PATH`.
 
-Merge those fields into the existing config. If `plugins.allow` is configured,
-also add `hermeneutic` to that list. Inspect the loaded plugin with
+If `plugins.allow` is set in `openclaw.json`, it must include `hermeneutic`.
+Inspect the loaded plugin with
 `openclaw plugins inspect hermeneutic --runtime --json`.
 
 Disable it with:
@@ -52,6 +49,8 @@ openclaw plugins disable hermeneutic
 
 - Clean and low-severity replies are unchanged.
 - Medium/high findings append a short advisory naming up to three rule IDs.
+- The rules match wording, not facts. Everyday words such as "also", "always"
+  and "never" trigger a note. "All tests pass." on its own does not.
 - Only `payload.text` or, when that is absent, `payload.fallbackText.text` is
   checked. Media-only payloads are unchanged.
 - The local CLI receives the text on stdin. The adapter uses no shell, has a
