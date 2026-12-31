@@ -4,6 +4,15 @@ All notable changes to Hermeneutic are documented here. The project follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Mine explicit first-person clarifications as correction evidence, with
+  regression fixtures for ordinary requests and quoted examples.
+- Add opt-in conservative keyword recall and a bounded Codex on-demand adapter.
+  Keep default recall and the deterministic drift gate unchanged. The historical
+  evaluation in `evals/workflow-integration/` failed installation acceptance.
+  Operational activation remains on hold.
+
 ### Changed
 
 - Correct the OpenClaw guide's install and restart steps and state when replies go unchecked.

@@ -185,12 +185,17 @@ class CompileIndexResult:
 
 
 def _load_triples(triples_path: Path) -> list[Triple]:
+    return _parse_triples(triples_path.read_text())
+
+
+def _parse_triples(text: str) -> list[Triple]:
+    """Validate one decoded corpus snapshot for compilation and recall."""
     required_fields = (
         "session", "timestamp", "prior_assistant", "user_correction", "next_assistant",
     )
     allowed_fields = {*required_fields, "orig_prompt"}
     triples: list[Triple] = []
-    for line_number, line in enumerate(triples_path.read_text().split("\n"), start=1):
+    for line_number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:
