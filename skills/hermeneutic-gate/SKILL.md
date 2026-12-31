@@ -4,14 +4,35 @@ description: >-
   Run the hermeneutic deterministic English drift gate on an assistant draft
   before sending it when the draft contains numeric claims, completion language,
   universal quantifiers, or a summary of delegated work.
+compatibility: Requires Python 3.10+ and the hermeneutic CLI on PATH.
 ---
 
 # Hermeneutic gate
 
-Use the installed `hermeneutic` CLI as a cheap, zero-LLM pre-flight check for
-assistant drafts. It catches fixed English surface patterns associated with
-completion overclaiming, relayed authority, unhedged certainty, scope
-expansion, and unsupported quality adjectives.
+Check the wording of an English draft locally. This skill needs no chat logs,
+correction store or model.
+
+## First use
+
+The skill supplies instructions. Run `hermeneutic --help` in the agent's shell
+to check for the CLI. If it is missing, the following setup uses Python 3.10+
+and a new virtual environment on macOS or Linux.
+
+```bash
+python3 -m venv .venv-gate
+. .venv-gate/bin/activate
+python -m pip install hermeneutic==0.1.17
+```
+
+Run this check in the same shell. In a fresh session, activate the environment
+again or use the full path to its `bin/hermeneutic` executable.
+
+```bash
+printf '%s\n' 'Draft ready for review.' | hermeneutic gate
+```
+
+Expect `PASS` and exit status `0`. If the command cannot run, report that the
+check was skipped.
 
 ## Workflow
 
